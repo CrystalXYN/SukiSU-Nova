@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 8
       matrix:
         kmi:
           - android12-5.10
@@ -83,7 +83,7 @@ jobs:
         env:
           KMI: ${{ matrix.kmi }}
           KSU_VERSION_CODE: ${{ needs.version.outputs.version_code }}
-          JOBS: 4
+          JOBS: 8
         run: |
           set -euo pipefail
           chmod +x kernel/build-gki-lkm.sh
