@@ -26,19 +26,18 @@ private fun git(vararg args: String): String =
         .inputStream.bufferedReader().use { it.readText().trim() }
 
 fun getGitDescribe(): String {
-    // Only version tags. The repository also carries the rolling `manager-ci`
-    // tag, and without the pattern it becomes the version name, so every APK
-    // was called SukiSU_Nova_manager-ci_<code>-<abi>-release.apk.
+    // Only strict semantic version tags such as v3.0.0 are used as the manager
+    // version name. Release-asset tags like v3.0.0-arm64 and the rolling
+    // `manager-ci` tag must not become the displayed version.
+    val versionTag = Regex("^v\\d+\\.\\d+\\.\\d+$")
     val described = git("describe", "--tags", "--always", "--abbrev=0", "--match", "v[0-9]*")
-    // --always falls back to a commit hash when no version tag is reachable, and a
-    // hash in the file name is noise: use the newest version tag instead.
-    if (described.isNotEmpty() && !described.matches(Regex("^[0-9a-f]{7,40}$"))) {
+    if (described.matches(versionTag)) {
         return described
     }
     return git("tag", "--list", "v*", "--sort=-v:refname")
         .lineSequence()
         .map { it.trim() }
-        .firstOrNull { it.isNotEmpty() }
+        .firstOrNull { it.matches(versionTag) }
         ?: "dev"
 }
 
