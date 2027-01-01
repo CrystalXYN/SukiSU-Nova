@@ -38,18 +38,53 @@ repo init --depth=1 \
 repo sync -c --no-tags -j"$JOBS"
 
 COMMON="$WORK_DIR/src/common"
-test -f "$COMMON/Makefile"
+echo "[gki-lkm] GKI source synced to $WORK_DIR/src"
+if [ ! -f "$COMMON/Makefile" ]; then
+  echo "[gki-lkm] missing $COMMON/Makefile" >&2
+  ls -la "$WORK_DIR/src" >&2 || true
+  find "$WORK_DIR/src" -maxdepth 2 -name Makefile >&2 | head -n 20 || true
+  exit 1
+fi
 
+CLANG_ROOT="$WORK_DIR/src/prebuilts/clang/host/linux-x86"
 CLANG_BIN=""
-if [ -d "$WORK_DIR/src/prebuilts/clang/host/linux-x86" ]; then
-  CLANG_DIR="$(find "$WORK_DIR/src/prebuilts/clang/host/linux-x86" -maxdepth 1 -type d -name 'clang-*' | sort -V | tail -n 1)"
+if [ -d "$CLANG_ROOT" ]; then
+  CLANG_VERSION=""
+  if [ -f "$COMMON/build.config.constants" ]; then
+    CLANG_VERSION="$(sed -n 's/^CLANG_VERSION=//p' "$COMMON/build.config.constants" | head -n 1)"
+  fi
+  CLANG_DIR=""
+  if [ -n "$CLANG_VERSION" ] && [ -x "$CLANG_ROOT/clang-${CLANG_VERSION}/bin/clang" ]; then
+    CLANG_DIR="$CLANG_ROOT/clang-${CLANG_VERSION}"
+  else
+    CLANG_DIR="$(find "$CLANG_ROOT" -maxdepth 1 -type d -name 'clang-*' | sort -V | tail -n 1 || true)"
+  fi
   if [ -n "$CLANG_DIR" ] && [ -x "$CLANG_DIR/bin/clang" ]; then
     CLANG_BIN="$CLANG_DIR/bin"
     export PATH="$CLANG_BIN:$PATH"
+    echo "[gki-lkm] using GKI prebuilt clang: $CLANG_BIN"
   fi
 fi
-command -v clang >/dev/null
-command -v llvm-strip >/dev/null
+if [ -z "$CLANG_BIN" ]; then
+  echo "[gki-lkm] GKI prebuilt clang not found; falling back to system clang/LLVM"
+fi
+if ! command -v clang >/dev/null 2>&1; then
+  echo "[gki-lkm] clang not found in PATH" >&2
+  exit 1
+fi
+if ! command -v llvm-strip >/dev/null 2>&1; then
+  for strip_bin in /usr/lib/llvm-*/bin/llvm-strip; do
+    if [ -x "$strip_bin" ]; then
+      export PATH="$(dirname "$strip_bin"):$PATH"
+      break
+    fi
+  done
+fi
+if ! command -v llvm-strip >/dev/null 2>&1; then
+  echo "[gki-lkm] llvm-strip not found in PATH" >&2
+  exit 1
+fi
+echo "[gki-lkm] toolchain: $(command -v clang) | $(clang --version | head -n 1) | $(command -v llvm-strip)"
 
 KDIR="$WORK_DIR/kdir/$KMI"
 mkdir -p "$KDIR"
@@ -88,4 +123,4 @@ test -s "$BUILT"
 cp "$BUILT" "$OUT_KO"
 llvm-strip -d "$OUT_KO"
 test -s "$OUT_KO"
-echo "Built $OUT_KO ($(stat -c %s "$OUT_KO") bytes) for $KMI"
+echo "[gki-lkm] built $OUT_KO ($(stat -c %s "$OUT_KO") bytes) for $KMI"
