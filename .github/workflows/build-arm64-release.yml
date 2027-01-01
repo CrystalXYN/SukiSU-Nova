@@ -74,28 +74,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p signing
-          if [ -n "${KEYSTORE_BASE64:-}" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > signing/key.jks
-            key_alias="${KEYSTORE_ALIAS:-key0}"
-            store_pass="${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is required when KEYSTORE is set}"
-            key_pass="${KEY_PASSWORD:-$store_pass}"
-            echo "Using signing keystore from repository secrets"
-          else
-            keytool -genkeypair -v \
-              -keystore signing/key.jks \
-              -storetype PKCS12 \
-              -alias key0 \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass android \
-              -keypass android \
-              -dname "CN=SukiSU-Nova Build, OU=CI, O=SukiSU-Nova, L=Unknown, ST=Unknown, C=US"
-            key_alias=key0
-            store_pass=android
-            key_pass=android
-            echo "::warning::KEYSTORE secret not configured; generating a one-off release key for this run"
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::error::KEYSTORE repository secret is required for release builds" >&2
+            exit 1
           fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > signing/key.jks
+          key_alias="${KEYSTORE_ALIAS:-key0}"
+          store_pass="${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is required}"
+          key_pass="${KEY_PASSWORD:-$store_pass}"
+          echo "Using signing keystore from repository secrets"
           keytool -exportcert \
             -alias "$key_alias" \
             -keystore signing/key.jks \
@@ -106,21 +93,8 @@ jobs:
           hash="$(sha256sum signing/cert.der | awk '{print $1}')"
           echo "expected_size=$size_hex" >> "$GITHUB_OUTPUT"
           echo "expected_hash=$hash" >> "$GITHUB_OUTPUT"
-          {
-            echo "KEYSTORE_FILE=key.jks"
-            echo "KEYSTORE_PASSWORD=$store_pass"
-            echo "KEY_ALIAS=$key_alias"
-            echo "KEY_PASSWORD=$key_pass"
-          } > signing/signing.properties
           echo "Manager cert size: $size_hex ($size_dec bytes)"
           echo "Manager cert SHA-256: $hash"
-
-      - name: Upload signing material
-        uses: actions/upload-artifact@v4
-        with:
-          name: signing-material
-          path: signing/
-          retention-days: 1
 
   # ------------------------------------------------------------------
   # 构建 8 个 KMI 的 arm64 kernelsu.ko（官方 GKI 源码，浅克隆）
@@ -289,17 +263,25 @@ jobs:
           cp out/kernelsu/ksud manager/app/src/main/jniLibs/arm64-v8a/libksud.so
           file manager/app/src/main/jniLibs/arm64-v8a/libksud.so
 
-      - name: Download signing material
-        uses: actions/download-artifact@v4
-        with:
-          name: signing-material
-          path: signing
-
       - name: Configure release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE }}
+          KEYSTORE_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cp signing/key.jks manager/key.jks
-          cat signing/signing.properties >> manager/gradle.properties
+          test -n "${KEYSTORE_BASE64:-}"
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > manager/key.jks
+          key_alias="${KEYSTORE_ALIAS:-key0}"
+          store_pass="${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is required}"
+          key_pass="${KEY_PASSWORD:-$store_pass}"
+          {
+            echo "KEYSTORE_FILE=key.jks"
+            echo "KEYSTORE_PASSWORD=$store_pass"
+            echo "KEY_ALIAS=$key_alias"
+            echo "KEY_PASSWORD=$key_pass"
+          } >> manager/gradle.properties
 
       - name: Build Manager release APK (arm64 only)
         working-directory: manager
