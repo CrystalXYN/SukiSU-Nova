@@ -20,6 +20,7 @@
 6. 内核扩展中心：CPU/vvar 伪装、AVC 日志伪装、版本伪装、SUSFS 与挂载视图隐藏，集中在一个入口。
 7. 内置 SUSFS 管理工具，支持一键配置 Root 隐藏。
 8. Miuix / Material 3 Expressive 双界面；支持 Miuix 开屏、模块横幅与排序、临时 Root 授权与无内核预览。
+9. **临时 Root（无需刷写内核）**：内置 DirtyFrag（CVE-2026-43284）、Ghostlock（CVE-2026-43499）、CVE-2026-98260、uhidroot（CVE-2026-99491）、DirtyWrap（CVE-2026-145930）等漏洞利用流程；支持本地 boot.img / OTA 解析、附加 xbl_config / uefi / vendor_boot、内置或缓存内核配置，利用成功后临时加载 KernelSU，重启失效。
 
 ## 兼容状态
 
@@ -27,6 +28,7 @@
 - 旧内核也可兼容（最低 4.14+），但需要自行编译内核。
 - 通过更多反向移植，可支持 3.x 内核（3.4–3.18）。
 - 目前支持架构：`arm64-v8a`、`armeabi-v7a (bare)`、`X86_64`、`riscv64`。
+- 临时 Root 目前仅支持 `arm64-v8a`，且需要设备内核匹配对应漏洞及偏移配置。
 - **注意**：本项目自 `tiann/KernelSU` 分叉后独立演进，兼容性以本仓库实测为准，不再等同于 KernelSU 官方支持范围。
 
 ## 内核兼容性状态

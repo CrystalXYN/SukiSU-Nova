@@ -20,6 +20,7 @@ A kernel-based root solution for Android, evolved from [`tiann/KernelSU`](https:
 6. Kernel Extension Center: CPU/vvar spoofing, AVC log spoofing, version spoofing, SUSFS and mount view hiding — all in one place.
 7. Built-in SUSFS management tools with one-tap root hiding configuration.
 8. Dual UI: Miuix / Material 3 Expressive; supports Miuix splash screen, module banners and sorting, temporary root grant, and kernel-free preview.
+9. **Temporary Root (no kernel flash required)**: built-in exploit flows for DirtyFrag (CVE-2026-43284), Ghostlock (CVE-2026-43499), CVE-2026-98260, uhidroot (CVE-2026-99491), and DirtyWrap (CVE-2026-145930); supports local boot.img/OTA parsing, optional xbl_config/uefi/vendor_boot images, built-in or cached kernel profiles, and late-loads KernelSU until reboot.
 
 ## Compatibility
 
@@ -27,6 +28,7 @@ A kernel-based root solution for Android, evolved from [`tiann/KernelSU`](https:
 - Older kernels are also compatible (minimum 4.14+), but you need to compile the kernel yourself.
 - With additional backports, 3.x kernels (3.4–3.18) can be supported.
 - Currently supported architectures: `arm64-v8a`, `armeabi-v7a (bare)`, `X86_64`, `riscv64`.
+- Temporary Root exploits are currently `arm64-v8a` only and require the device kernel to match one of the supported CVEs/profiles.
 - **Note**: This project has evolved independently since forking from `tiann/KernelSU`; compatibility is based on testing in this repository and no longer equals the official KernelSU support scope.
 
 ## Kernel Compatibility Status
