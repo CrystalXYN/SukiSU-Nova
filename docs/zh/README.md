@@ -67,9 +67,6 @@
 4. **临时 Root 后 `lsmod` 能看到 `kernelsu`，但管理器显示“未安装”？**  
    卸载管理器后安装自行修改/重新签名的 SukiSU APK，却没有同步更新已加载的 `kernelsu.ko` 时，模块内编译的管理器证书指纹与新 APK 不匹配。请使用签名匹配的 APK/`kernelsu.ko` 组合，或从新管理器重新执行一次临时 Root，加载匹配的模块。
 
-4. **临时 Root 后 `lsmod` 能看到 `kernelsu`，但管理器显示未安装？**  
-   `kernelsu.ko` 会内嵌管理器证书的预期指纹。如果卸载管理器后安装了使用另一把签名 key 的 APK，却没有同步更新/重新加载 `kernelsu.ko`，即使模块仍在内核中，管理器的证书校验也会失败。请使用相同签名 key 或匹配的 `kernelsu.ko`；临时 Root 场景下可重启后在新管理器里重新执行临时 Root。
-
 ## 参与翻译
 
 要将 SukiSU Nova 翻译成您的语言，或完善现有的翻译，请使用 [Weblate](https://hosted.weblate.org/projects/sukisu-ultra/)。
