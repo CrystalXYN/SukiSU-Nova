@@ -25,6 +25,12 @@ target_link_libraries(kernelsu ${log-lib})
 add_library(adbroot SHARED adbroot.cc)
 target_link_libraries(adbroot ${log-lib})
 
+# Wireless debugging pairing (SPAKE2 + AES-GCM) used by the temporary-root
+# ADB transport. Native code adapted from Stellar (MPL-2.0).
+find_package(boringssl REQUIRED CONFIG)
+add_library(adb_pairing SHARED adb_pairing/adb_pairing.cpp)
+target_link_libraries(adb_pairing ${log-lib} boringssl::crypto_static cxx::cxx)
+
 # -DKSU_EXPLOITS=dirtyfrag,ghostlock（默认全编；=none 跳过全部，用于只验证 APK 功能/界面）
 set(KSU_EXPLOITS "dirtyfrag,ghostlock,cve98260" CACHE STRING "temporary-root native targets to build (comma separated, or none)")
 string(REPLACE "," ";" KSU_EXPLOIT_LIST "${KSU_EXPLOITS}")

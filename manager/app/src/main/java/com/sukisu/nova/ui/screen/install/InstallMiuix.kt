@@ -560,6 +560,16 @@ internal fun InstallScreenMiuix(
                             exit = shrinkVertically() + fadeOut()
                         ) {
                             Column {
+                                BasicComponent(
+                                    title = stringResource(R.string.temp_root_adb_wireless),
+                                    summary = uiState.tempRootWirelessSummary,
+                                    onClick = actions.onTempRootWirelessClicked,
+                                )
+                                BasicComponent(
+                                    title = stringResource(R.string.temp_root_adb_tcp),
+                                    summary = uiState.tempRootTcpSummary,
+                                    onClick = actions.onTempRootTcpClicked,
+                                )
                                 OverlayDropdownPreference(
                                     title = stringResource(R.string.temp_root_select_exploit),
                                     items = uiState.tempRootExploitOptions,

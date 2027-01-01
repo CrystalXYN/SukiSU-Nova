@@ -3,6 +3,7 @@ package com.sukisu.nova.ui.screen.install
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import com.sukisu.nova.adb.AdbConnectionManager
 import com.uhidroot.app.shizuku.ShizukuAccess
 import com.uhidroot.app.domain.model.ShizukuStatus
 import kotlinx.coroutines.CancellationException
@@ -260,6 +261,21 @@ internal object Cve98260Runner {
             onLog("<b> using built-in target table: ${TARGET_RELEASES[targetId]}\n")
         }
 
+        val nativeDir = context.applicationInfo.nativeLibraryDir
+        val binary = File(nativeDir, "libc98260_$targetId.so")
+        if (!binary.isFile || binary.length() == 0L) {
+            onLog("<-> error: bundled executable missing: ${binary.name}\n")
+            onLog("<s> rebuild with cve98260 enabled (default) instead of -PksuExploits=none\n")
+            return 1
+        }
+
+        // Prefer an explicitly connected ADB wireless/TCP transport when the
+        // user set one up from the temporary-root section. Otherwise fall back
+        // to the existing Shizuku shell channel.
+        if (AdbConnectionManager.state.connected) {
+            return runViaAdb(context, binary, profileBytes, onLog)
+        }
+
         ShizukuBridge.attach()
         when (ShizukuAccess.status()) {
             ShizukuStatus.NOT_RUNNING -> {
@@ -289,13 +305,6 @@ internal object Cve98260Runner {
             return 1
         }
 
-        val nativeDir = context.applicationInfo.nativeLibraryDir
-        val binary = File(nativeDir, "libc98260_$targetId.so")
-        if (!binary.isFile || binary.length() == 0L) {
-            onLog("<-> error: bundled executable missing: ${binary.name}\n")
-            onLog("<s> rebuild with cve98260 enabled (default) instead of -PksuExploits=none\n")
-            return 1
-        }
         onLog("<k> staging ${binary.name} (${binary.length()} bytes) -> $DeviceExploitPath\n")
         if (!shellWriteFile(svc, DeviceExploitPath, binary.readBytes())) {
             onLog("<-> error: failed to stage exploit through Shizuku shell\n")
@@ -409,6 +418,165 @@ internal object Cve98260Runner {
             return 1
         }
         runCatching { tailPump.join(500) }
+        if (result == 0) {
+            onLog("<b> CVE-2026-98260 finished successfully\n")
+        } else {
+            onLog("<s> CVE-2026-98260 finished with code $result\n")
+        }
+        return result
+    }
+
+
+    private suspend fun runViaAdb(
+        context: Context,
+        binary: File,
+        profileBytes: ByteArray?,
+        onLog: (String) -> Unit,
+    ): Int {
+        val state = AdbConnectionManager.state
+        val transportLabel = if (state.transport == AdbConnectionManager.Transport.WIRELESS) {
+            "wireless debugging"
+        } else {
+            "TCP"
+        }
+        onLog("<b> using ADB $transportLabel connection ${state.host}:${state.port}\n")
+
+        val uidResult = AdbConnectionManager.shellCapture(context, "id -u")
+        val uidOutput = uidResult.getOrNull()?.trim()
+            ?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+        if (uidResult.isFailure || uidOutput != "2000") {
+            val detail = uidResult.exceptionOrNull()?.message
+                ?: uidOutput?.takeIf { it.isNotEmpty() }
+                ?: "empty output"
+            onLog("<s> ADB shell must run as uid=2000 (got: $detail)\n")
+            if (detail.contains("refused", ignoreCase = true) ||
+                detail.contains("failed", ignoreCase = true) ||
+                detail.contains("closed", ignoreCase = true)
+            ) {
+                onLog("<s> reconnect wireless debugging or TCP port from the temporary-root section and retry\n")
+            }
+            return 1
+        }
+
+        onLog("<k> staging ${binary.name} (${binary.length()} bytes) -> $DeviceExploitPath via ADB\n")
+        val exploitResult = AdbConnectionManager.writeFile(
+            context = context,
+            path = DeviceExploitPath,
+            bytes = binary.readBytes(),
+            mode = "755",
+            onStatus = { onLog("<k> ADB transfer: $it\n") },
+        )
+        if (exploitResult.isFailure) {
+            onLog("<-> error: failed to stage exploit through ADB: ${exploitResult.exceptionOrNull()?.message}\n")
+            return 1
+        }
+
+        if (profileBytes != null) {
+            onLog("<k> staging parsed profile -> $DeviceProfilePath via ADB\n")
+            val profileResult = AdbConnectionManager.writeFile(
+                context = context,
+                path = DeviceProfilePath,
+                bytes = profileBytes,
+                mode = "644",
+            )
+            if (profileResult.isFailure) {
+                onLog("<-> error: failed to stage profile through ADB: ${profileResult.exceptionOrNull()?.message}\n")
+                return 1
+            }
+        } else {
+            val clearProfile = AdbConnectionManager.shellCapture(context, "rm -f $DeviceProfilePath")
+            if (clearProfile.isFailure) {
+                onLog("<s> failed to clear runtime profile through ADB: ${clearProfile.exceptionOrNull()?.message}\n")
+                return 1
+            }
+            onLog("<k> cleared runtime profile (using built-in table)\n")
+        }
+
+        val clearLog = AdbConnectionManager.shellCapture(context, "rm -f $DeviceRunLogPath")
+        if (clearLog.isFailure) {
+            onLog("<s> failed to clear run log through ADB: ${clearLog.exceptionOrNull()?.message}\n")
+            return 1
+        }
+
+        val done = CompletableDeferred<Int>()
+        val doneRc = AtomicReference<Int?>(null)
+
+        fun handleLine(line: String) {
+            val clean = line.trimEnd('\r')
+            if (clean.isEmpty()) return
+            onLog("$clean\n")
+            val m = DONE_RE.find(clean) ?: return
+            val rc = m.groupValues[1].toIntOrNull() ?: 1
+            if (doneRc.compareAndSet(null, rc) && !done.isCompleted) {
+                done.complete(rc)
+            }
+        }
+
+        val tailDecoder = AdbConnectionManager.ByteLineDecoder { handleLine(it) }
+        val tailSession = AdbConnectionManager.openShell(
+            context = context,
+            command = "i=0; while [ ! -f $DeviceRunLogPath ] && [ \$i -lt 30 ]; do i=\$((i+1)); sleep 1; done; " +
+                "tail -n +1 -f $DeviceRunLogPath",
+            onChunk = { tailDecoder.feed(it) },
+            onEnd = { tailDecoder.flush() },
+        )
+        if (tailSession == null) {
+            onLog("<s> failed to open ADB run-log stream\n")
+            return 1
+        }
+        val tailThread = Thread({
+            val ok = tailSession.execute()
+            tailDecoder.flush()
+            if (!ok) {
+                onLog("<s> ADB run-log stream ended unexpectedly\n")
+            }
+            val rc = doneRc.get()
+            if (rc != null) {
+                if (!done.isCompleted) done.complete(rc)
+            } else if (!done.isCompleted) {
+                done.complete(1)
+            }
+        }, "cve98260-adb-tail").apply {
+            isDaemon = true
+            start()
+        }
+
+        onLog("<b> launching 98260 with no arguments (auto calibration + ksud late-load) via ADB\n")
+        val launchDecoder = AdbConnectionManager.ByteLineDecoder { handleLine(it) }
+        val launchSession = AdbConnectionManager.openShell(
+            context = context,
+            command = "cd $DeviceWorkDir && $DeviceExploitPath",
+            onChunk = { launchDecoder.feed(it) },
+            onEnd = { launchDecoder.flush() },
+        )
+        if (launchSession == null) {
+            tailSession.cancel()
+            onLog("<s> failed to open ADB exploit launcher stream\n")
+            return 1
+        }
+        val launchThread = Thread({
+            val ok = launchSession.execute()
+            launchDecoder.flush()
+            if (!ok) {
+                onLog("<s> ADB exploit launcher stream failed or was closed\n")
+            }
+        }, "cve98260-adb-launch").apply {
+            isDaemon = true
+            start()
+        }
+
+        val result = try {
+            withTimeoutOrNull(DoneTimeoutMs) { done.await() }
+        } finally {
+            runCatching { tailSession.cancel() }
+            runCatching { launchSession.cancel() }
+            runCatching { tailThread.join(700) }
+            runCatching { launchThread.join(700) }
+        }
+        if (result == null) {
+            onLog("<s> timed out waiting for 98260 run log (worker may still be running; check device)\n")
+            return 1
+        }
         if (result == 0) {
             onLog("<b> CVE-2026-98260 finished successfully\n")
         } else {

@@ -284,6 +284,8 @@ dependencies {
     implementation(libs.lsposed.cxx)
 
     implementation(libs.hiddenapibypass)
+    implementation(libs.bcpkix)
+    implementation(libs.boringssl)
 
     implementation(libs.miuix.ui)
     implementation(libs.miuix.icons.symbol)

@@ -464,6 +464,26 @@ internal fun InstallScreenMaterial(
                     )
                 }
                 item(visible = uiState.tempRootShown) {
+                    SegmentedListItem(
+                        headlineContent = { Text(stringResource(R.string.temp_root_adb_wireless)) },
+                        supportingContent = { Text(uiState.tempRootWirelessSummary) },
+                        trailingContent = {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                        },
+                        onClick = actions.onTempRootWirelessClicked,
+                    )
+                }
+                item(visible = uiState.tempRootShown) {
+                    SegmentedListItem(
+                        headlineContent = { Text(stringResource(R.string.temp_root_adb_tcp)) },
+                        supportingContent = { Text(uiState.tempRootTcpSummary) },
+                        trailingContent = {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                        },
+                        onClick = actions.onTempRootTcpClicked,
+                    )
+                }
+                item(visible = uiState.tempRootShown) {
                     SegmentedDropdownItem(
                         title = stringResource(R.string.temp_root_select_exploit),
                         items = uiState.tempRootExploitOptions,

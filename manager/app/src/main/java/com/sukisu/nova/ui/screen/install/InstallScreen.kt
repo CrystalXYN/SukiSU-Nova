@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.sukisu.nova.R
+import com.sukisu.nova.adb.AdbConnectionManager
 import com.sukisu.nova.getKernelRelease
 import com.sukisu.nova.getKernelVersion
 import com.sukisu.nova.ksuApp
@@ -90,6 +91,7 @@ fun InstallScreen(
     val showChooseKmiDialog = rememberSaveable { mutableStateOf(false) }
     var advancedOptionsShown by rememberSaveable { mutableStateOf(false) }
     var tempRootShown by rememberSaveable { mutableStateOf(false) }
+    var tempRootAdbDialog by remember { mutableStateOf<TempRootAdbDialogType?>(null) }
     var tempRootExploitIndex by rememberSaveable { mutableIntStateOf(initialTempRootRecommendation) }
     var tempRootRecommendationIndex by remember { mutableIntStateOf(initialTempRootRecommendation) }
     var tempRootCacheRefreshKey by remember { mutableIntStateOf(0) }
@@ -575,6 +577,32 @@ fun InstallScreen(
         }
     }
 
+    val adbState = AdbConnectionManager.state
+    LaunchedEffect(Unit) {
+        AdbConnectionManager.refresh(context)
+    }
+    val tempRootWirelessSummary = if (
+        adbState.transport == AdbConnectionManager.Transport.WIRELESS &&
+        adbState.connected
+    ) {
+        resources.getString(
+            R.string.temp_root_adb_connected_to,
+            "127.0.0.1:${adbState.port}",
+        )
+    } else {
+        resources.getString(R.string.temp_root_adb_not_connected)
+    }
+    val tempRootTcpSummary = if (
+        adbState.transport == AdbConnectionManager.Transport.TCP &&
+        adbState.connected
+    ) {
+        resources.getString(
+            R.string.temp_root_adb_connected_to,
+            "${adbState.host}:${adbState.port}",
+        )
+    } else {
+        resources.getString(R.string.temp_root_adb_not_connected)
+    }
     val state = InstallUiState(
         installMethod = installMethod,
         lkmSelection = lkmSelection,
@@ -611,6 +639,8 @@ fun InstallScreen(
         spoofRelease = spoofRelease,
         spoofVersion = spoofVersion,
         tempRootShown = tempRootShown,
+        tempRootWirelessSummary = tempRootWirelessSummary,
+        tempRootTcpSummary = tempRootTcpSummary,
         tempRootExploitIndex = tempRootExploitIndex,
         tempRootExploitOptions = tempRootExploitOptions,
         tempRootOtaUrl = tempRootOtaUrl,
@@ -806,6 +836,12 @@ fun InstallScreen(
                 tempRootCacheRefreshKey += 1
             }
         },
+        onTempRootWirelessClicked = {
+            tempRootAdbDialog = TempRootAdbDialogType.WIRELESS
+        },
+        onTempRootTcpClicked = {
+            tempRootAdbDialog = TempRootAdbDialogType.TCP
+        },
         onTempRootExploitSelected = {
             tempRootExploitIndex = it
             if (it > 0) installMethod = null
@@ -843,5 +879,8 @@ fun InstallScreen(
     when (LocalUiMode.current) {
         UiMode.Miuix -> InstallScreenMiuix(state, actions, miuixSnackbarHost)
         UiMode.Material -> InstallScreenMaterial(state, actions, snackbarHost)
+    }
+    TempRootAdbDialog(tempRootAdbDialog) {
+        tempRootAdbDialog = null
     }
 }

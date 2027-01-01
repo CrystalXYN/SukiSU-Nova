@@ -4,6 +4,9 @@ name: Build ARM64 Release (from source)
 # 仓库不再内置预编译的 LKM / ksuinit / ksud；本 workflow 可在 GitHub 托管 runner 上独立运行。
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-arm64-release.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
