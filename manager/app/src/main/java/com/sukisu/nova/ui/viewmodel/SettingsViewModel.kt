@@ -2236,11 +2236,18 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
             if (targetIconId != null) {
                 repo.appIconId = targetIconId
                 val icon = BuiltinAppIcons.find(targetIconId)
-                BuiltinAppIcons.apply(
-                    context = context,
-                    icon = icon,
-                    dynamicColor = repo.appIconDynamicColor,
-                )
+                // Switching launcher components from Application.onCreate can kill or restart
+                // the first task on some ROMs (notably when the packaged default theme runs).
+                // Only touch the launcher while an Activity is alive; otherwise the
+                // KernelSUApplication lifecycle callback applies the saved icon once the UI
+                // is hidden, and AppIconUpdateReceiver covers package updates.
+                if (context.findActivity() != null || ksuApp.findActivity() != null) {
+                    BuiltinAppIcons.applyIfNeeded(
+                        context = context.applicationContext,
+                        icon = icon,
+                        dynamicColor = repo.appIconDynamicColor,
+                    )
+                }
                 effectiveIconId = targetIconId
             }
         }

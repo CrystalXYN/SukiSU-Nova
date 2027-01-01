@@ -11,7 +11,9 @@ object DefaultTheme {
     const val ASSET_PATH = "themes/11010-08-v1.sukisu"
     private const val PREFS_NAME = "default_theme"
     private const val KEY_APPLIED_ID = "applied_id"
-    private const val THEME_ID = "11010-08-v1"
+    // Bumped once so installs that captured only the theme text/colors (before the
+    // adaptive image paths were persisted) receive the complete theme again.
+    private const val THEME_ID = "11010-08-v1-bgfix"
 
     fun isApplied(context: Context): Boolean =
         context.applicationContext

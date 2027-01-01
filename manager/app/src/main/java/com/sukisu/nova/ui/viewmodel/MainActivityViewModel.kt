@@ -119,8 +119,10 @@ class MainActivityViewModel(
      */
     fun syncAdaptiveTheme(dark: Boolean) {
         viewModelScope.launch {
-            if (AdaptiveThemeStore.sync(settingRepo, dark)) {
-                _uiState.value = readUiState()
+            val changed = AdaptiveThemeStore.sync(settingRepo, dark)
+            val latest = readUiState()
+            if (changed || latest != _uiState.value) {
+                _uiState.value = latest
             }
         }
     }

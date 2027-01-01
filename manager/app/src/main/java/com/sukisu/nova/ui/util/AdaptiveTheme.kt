@@ -249,9 +249,48 @@ object AdaptiveThemeStore {
     fun sync(repo: SettingsRepository, dark: Boolean): Boolean {
         val state = load(repo) ?: return false
         val mode = if (dark) 1 else 0
-        if (repo.adaptiveAppliedMode == mode) return false
-        apply(repo, state.variant(dark), includeChrome = false)
+        val variant = state.variant(dark)
+        if (repo.adaptiveAppliedMode == mode) return repairMedia(repo, variant)
+        apply(repo, variant, includeChrome = false)
         repo.adaptiveAppliedMode = mode
         return true
+    }
+
+    /**
+     * Repairs a theme whose JSON and images were saved, but whose image paths never reached
+     * SharedPreferences (or whose files disappeared after a restore). This deliberately does
+     * not overwrite an intentional clear: the settings UI clears the adaptive state first, and
+     * manual clears stamp a non-zero update time / non-blank path.
+     */
+    private fun repairMedia(
+        repo: SettingsRepository,
+        variant: AdaptiveThemeVariantState,
+    ): Boolean {
+        var changed = false
+        val data = variant.data
+        if (data.hasBackground == true) {
+            val expected = variant.backgroundPath.takeIf { it.isNotBlank() && File(it).isFile }
+            val current = repo.customBackgroundUri
+            val missingCurrent = current.isNotBlank() && !File(current).isFile
+            val neverApplied = current.isBlank() && repo.customBackgroundUpdatedAt == 0L
+            if (expected != null && !repo.useSystemWallpaper && (missingCurrent || neverApplied) &&
+                current != expected
+            ) {
+                repo.useSystemWallpaper = false
+                repo.customBackgroundUri = expected
+                repo.customBackgroundUpdatedAt = System.currentTimeMillis()
+                changed = true
+            }
+        }
+        if (data.hasCardBackground == true) {
+            val expected = variant.cardBackgroundPath.takeIf { it.isNotBlank() && File(it).isFile }
+            val current = repo.homeCardImagePath
+            val missingCurrent = current.isNotBlank() && !File(current).isFile
+            if (expected != null && (current.isBlank() || missingCurrent) && current != expected) {
+                repo.homeCardImagePath = expected
+                changed = true
+            }
+        }
+        return changed
     }
 }
