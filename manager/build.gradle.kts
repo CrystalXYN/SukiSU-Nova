@@ -49,5 +49,8 @@ fun getVersionCode(): Int {
 }
 
 fun getVersionName(): String {
-    return getGitDescribe()
+    val base = getGitDescribe()
+    // This fork ships temporary-root support; keep the semantic base tag visible and mark
+    // the build clearly in the manager UI.
+    return if (base == "dev") base else "$base-临时root"
 }
