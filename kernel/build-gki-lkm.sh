@@ -118,6 +118,13 @@ KSU_MAKE_ARGS=(
   "RELEASE_COMMITS=0"
   "KSU_BUILD_REF=release"
 )
+if [ -n "${KSU_EXPECTED_SIZE:-}" ]; then
+  KSU_MAKE_ARGS+=("KSU_EXPECTED_SIZE=$KSU_EXPECTED_SIZE")
+fi
+if [ -n "${KSU_EXPECTED_HASH:-}" ]; then
+  KSU_MAKE_ARGS+=("KSU_EXPECTED_HASH=$KSU_EXPECTED_HASH")
+fi
+echo "[gki-lkm] signature size=${KSU_EXPECTED_SIZE:-<default>} hash=${KSU_EXPECTED_HASH:-<default>}"
 if [ "$KMI" = "android17-6.18" ]; then
   "${MAKE[@]}" -j"$JOBS" "M=$KERNEL_DIR" "MO=$KERNEL_DIR" "${KSU_MAKE_ARGS[@]}" modules
 else

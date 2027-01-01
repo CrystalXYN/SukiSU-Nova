@@ -271,7 +271,9 @@ cd manager && ./gradlew assembleRelease -PksuAbi=arm64-v8a
 - **CMake 报 `Missing variable CMAKE_ASM_COMPILE_OBJECT` / C++ 头冲突**：确认 NDK 是 `30.0.16248370`、CMake 是 SDK 里的 `cmake;3.22.1` 及以上；仓库里 `cpp/CMakeLists.txt` 已写 `project("kernelsu" LANGUAGES C CXX ASM)`，`ghostlock/CMakeLists.txt` 已用 `set_property(DIRECTORY PROPERTY LINK_LIBRARIES "")` 隔离父目录的 libc++。
 - **KPM 相关**：现在没有 `downloadKpmTools` / `bundleKpmModules` 任务了，KPM 工具与 `.ko` 随源码一起打包；要替换版本就直接改 `manager/app/src/main/jniLibs/arm64-v8a/libkptools.so`、`assets/kpm/kpimg`、`assets/kpm/modules/kpm-*.ko`。
 - **libsu 拉不到**：它只在 JitPack，国内没有可用镜像；首次需要直连或已有 Gradle 缓存（`GRADLE_USER_HOME`）。
-- **CI 参考**：GitHub Actions 一键构建看 `.github/workflows/build-arm64-release.yml`（输出 `ksuinit`、`ksud`、全部 KMI 的 `.ko` 和 arm64 release APK，并汇总成 `sukisu-nova-arm64-release.zip`）。配置仓库 Secrets `KEYSTORE`（base64 的 JKS/PKCS12）、`KEY_ALIAS`、`KEYSTORE_PASSWORD`、`KEY_PASSWORD` 可正式签名；未配置时会生成临时 release 签名。旧的自托管 Forgejo 流水线仍保留在 `.github/workflows/*.yml` 与 `.github/CI.md`。
+- **CI 参考**：GitHub Actions 一键构建看 `.github/workflows/build-arm64-release.yml`（输出 `ksuinit`、`ksud`、全部 KMI 的 `.ko` 和 arm64 release APK，并汇总成 `sukisu-nova-arm64-release.zip`）。配置仓库 Secrets `KEYSTORE`（base64 的 JKS/PKCS12）、`KEY_ALIAS`、`KEYSTORE_PASSWORD`、`KEY_PASSWORD` 可正式签名；未配置时会为本次运行生成一把临时 release 签名。
+
+> **签名必须与内核模块匹配**：KernelSU 内核模块会把管理器证书的 size 和 SHA-256 编译进 `kernelsu.ko`。工作流现在先用同一把 key 导出证书指纹，再通过 `KSU_EXPECTED_SIZE` / `KSU_EXPECTED_HASH` 传给 8 个 LKM 构建任务，因此同一次运行产出的 APK 和 `.ko` 是匹配的。如果临时 root 后只卸载/重装管理器（换了一把签名不同的 APK），却没有同步更新正在使用的 `kernelsu.ko`，就会出现 `lsmod` 能看到 `kernelsu`、但管理器内核 `is_manager_apk()` 验签失败、界面显示“未安装”的现象；此时必须更新为签名匹配的模块，或配置固定的 `KEYSTORE` Secrets 重新构建整套产物。
 
 ---
 
