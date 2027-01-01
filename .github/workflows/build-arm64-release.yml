@@ -153,9 +153,7 @@ jobs:
           libclang="$(find /usr/lib/llvm-* /usr/lib/x86_64-linux-gnu -maxdepth 2 -name 'libclang.so' 2>/dev/null | head -n1)"
           test -n "$libclang"
           echo "LIBCLANG_PATH=$(dirname "$libclang")" >> "$GITHUB_ENV"
-          # GitHub runner 直连 GitHub 比国内代理更稳；Cargo.lock/Cargo.toml 里的
-          # gh-proxy 前缀通过 git insteadOf 透明改写到 github.com。
-          git config --global url."https://github.com/".insteadOf "https://gh-proxy.org/https://github.com/"
+          # runner 直接访问官方 GitHub，Cargo 依赖不再经过任何代理。
           mkdir -p .cargo
           printf '[net]\ngit-fetch-with-cli = true\n' > .cargo/config.toml
 

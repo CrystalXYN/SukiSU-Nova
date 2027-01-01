@@ -67,7 +67,7 @@ python3 scripts/dev/setup_cargo_config.py --ndk-root "$ANDROID_NDK_HOME"
 | Gradle 插件 / 依赖 | `manager/settings.gradle.kts`：阿里云 `google`、`gradle-plugin`、`central`、`public` 排最前，官方源在后兜底 |
 | Gradle 发行包 | `manager/gradle/wrapper/gradle-wrapper.properties` 指向腾讯云镜像 `gradle-9.9.3-bin.zip` |
 | crates.io | 上述 `.cargo/config.toml` 里的 rsproxy |
-| GitHub git 依赖（libc、adb_client、android-bootimg、java-properties、ksu_props、rustix、kernlog、payload_extract_rs） | `Cargo.toml` / `Cargo.lock` / `.gitmodules` 里统一带 `https://gh-proxy.org/` 前缀 |
+| GitHub git 依赖（libc、adb_client、android-bootimg、java-properties、ksu_props、rustix、kernlog、payload_extract_rs） | `Cargo.toml` / `Cargo.lock` / `.gitmodules` 直连 `https://github.com/`（GitHub Actions runner 在国外，不走代理） |
 | Rustup 下载 | `scripts/dev/setup-rust.sh`、`.github/scripts/setup-rust-build.sh` 默认设 rsproxy 变量 |
 | KPM | **完全本地**：`manager/app/src/main/jniLibs/arm64-v8a/libkptools.so`、`assets/kpm/kpimg`、`assets/kpm/modules/kpm-*.ko`（9 个，含 android17-6.18 的 kg5/kg6 两个变体），构建时没有任何下载任务 |
 
