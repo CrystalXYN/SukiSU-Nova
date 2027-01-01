@@ -129,6 +129,16 @@ def render_config(ndk_root: Path, host_tag: str, api_level: int) -> str:
             f"AR_x86_64_linux_android = {toml_string(str(llvm_ar))}",
             f'BINDGEN_EXTRA_CLANG_ARGS_x86_64_linux_android = {toml_string(x86_64_bindgen)}',
             "",
+            "# China crates.io mirror (rsproxy). Remove this block if you build outside China.",
+            "[source.crates-io]",
+            'replace-with = "rsproxy-sparse"',
+            "",
+            "[source.rsproxy-sparse]",
+            'registry = "sparse+https://rsproxy.cn/index/"',
+            "",
+            "[net]",
+            "git-fetch-with-cli = true",
+            "",
         ]
     )
 

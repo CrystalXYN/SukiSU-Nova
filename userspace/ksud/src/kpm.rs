@@ -1043,12 +1043,12 @@ fn recorded_host_name() -> Option<String> {
 
 /// Every module currently registered in /sys/module.
 fn loaded_module_names() -> BTreeSet<String> {
-    fs::read_dir("/sys/module").map_or_default(|entries| {
+    fs::read_dir("/sys/module").map(|entries| {
         entries
             .flatten()
             .filter_map(|entry| entry.file_name().into_string().ok())
             .collect()
-    })
+    }).unwrap_or_default()
 }
 
 /// Whether a KPM host answers right now, whatever its module is called.

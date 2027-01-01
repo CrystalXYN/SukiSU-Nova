@@ -8,3 +8,6 @@ libmmrl-kernelsu.so
 libadbroot.so
 # Release builds randomize the daemon and JNI library names.
 *.so
+# arm64 prebuilt runtime helpers (not rebuilt by this repo); keep them trackable.
+!arm64-v8a/libextract.so
+!arm64-v8a/libkptools.so

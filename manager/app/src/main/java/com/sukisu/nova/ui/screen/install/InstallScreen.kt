@@ -72,6 +72,12 @@ fun InstallScreen(
     var probeJob by remember { mutableStateOf<Job?>(null) }
     val loadingDialog = rememberLoadingDialog()
     val confirmDialog = rememberConfirmDialog()
+    val runningRelease = remember {
+        runCatching { System.getProperty("os.version", "").trim() }.getOrDefault("")
+    }
+    val initialTempRootRecommendation = remember {
+        TempRootHistory.recommendedIndex(context, runningRelease)
+    }
 
     val installMethodState = rememberSaveable { mutableStateOf<InstallMethod?>(null) }
     var installMethod by installMethodState
@@ -83,6 +89,58 @@ fun InstallScreen(
     var hasCustomSelected by rememberSaveable { mutableStateOf(false) }
     val showChooseKmiDialog = rememberSaveable { mutableStateOf(false) }
     var advancedOptionsShown by rememberSaveable { mutableStateOf(false) }
+    var tempRootShown by rememberSaveable { mutableStateOf(false) }
+    var tempRootExploitIndex by rememberSaveable { mutableIntStateOf(initialTempRootRecommendation) }
+    var tempRootRecommendationIndex by remember { mutableIntStateOf(initialTempRootRecommendation) }
+    var tempRootCacheRefreshKey by remember { mutableIntStateOf(0) }
+    var tempRootOtaUrl by rememberSaveable { mutableStateOf("") }
+    var tempRootBootUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var tempRootXblUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var tempRootUefiUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var tempRootVendorBootUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val tempRootCve98260Builtin by produceState(initialValue = false, runningRelease) {
+        value = runningRelease.isNotEmpty() && Cve98260Runner.hasBuiltinFor(runningRelease)
+    }
+    val tempRootUhidrootBuiltin by produceState(initialValue = false, runningRelease) {
+        value = runningRelease.isNotEmpty() && UhidrootRunner.hasBuiltinFor(context, runningRelease)
+    }
+    val tempRootCve98260Cached by produceState(
+        initialValue = false,
+        runningRelease,
+        tempRootCacheRefreshKey,
+    ) {
+        value = runningRelease.isNotEmpty() && withContext(Dispatchers.IO) {
+            Cve98260Runner.hasCachedProfile(context, runningRelease)
+        }
+    }
+    val tempRootGhostlockCached by produceState(
+        initialValue = false,
+        runningRelease,
+        tempRootCacheRefreshKey,
+    ) {
+        value = runningRelease.isNotEmpty() && withContext(Dispatchers.IO) {
+            GhostlockRunner.hasCachedProfile(context, runningRelease)
+        }
+    }
+    val tempRootUhidrootCached by produceState(
+        initialValue = false,
+        runningRelease,
+        tempRootCacheRefreshKey,
+    ) {
+        value = runningRelease.isNotEmpty() && withContext(Dispatchers.IO) {
+            UhidrootRunner.hasCachedProfile(context, runningRelease)
+        }
+    }
+    val tempRootExploitOptions = remember(resources) {
+        listOf(
+            resources.getString(R.string.temp_root_exploit_none),
+            "CVE-2026-43284",
+            "CVE-2026-98260",
+            "CVE-2026-43499",
+            "CVE-2026-99491",
+            "CVE-2026-145930",
+        )
+    }
     var allowShell by rememberSaveable { mutableStateOf(false) }
     var enableAdb by rememberSaveable { mutableStateOf(false) }
     var forceBackup by rememberSaveable { mutableStateOf(false) }
@@ -185,16 +243,15 @@ fun InstallScreen(
     val horizonKernelSummary = stringResource(R.string.horizon_kernel_summary)
     val installMethodOptions = remember(rootAvailable, isAbDevice, isGkiDevice, selectFileTip, downloadFileMsg, horizonKernelSummary) {
         buildList {
-            // LKM boot-image patching needs a GKI 5.10+ kernel. Pre-5.10
-            // kernels cannot load the bundled module, so only AnyKernel3
-            // (kernel image replacement) is offered there.
-            if (isGkiDevice) {
-                add(InstallMethod.SelectFile(summary = selectFileTip))
-                add(InstallMethod.DownloadFile(summary = downloadFileMsg))
-                if (rootAvailable) {
-                    add(InstallMethod.DirectInstall)
-                    if (isAbDevice) add(InstallMethod.DirectInstallToInactiveSlot)
-                }
+            // Boot-image patching (local file / OTA download) is the fallback
+            // install path for every supported kernel, including non-GKI
+            // 4.9/5.4 trees. Direct install and inactive-slot patching are
+            // root-only and limited to GKI kernels; AnyKernel3 requires root.
+            add(InstallMethod.SelectFile(summary = selectFileTip))
+            add(InstallMethod.DownloadFile(summary = downloadFileMsg))
+            if (isGkiDevice && rootAvailable) {
+                add(InstallMethod.DirectInstall)
+                if (isAbDevice) add(InstallMethod.DirectInstallToInactiveSlot)
             }
             if (rootAvailable) {
                 add(InstallMethod.HorizonKernel(summary = horizonKernelSummary))
@@ -489,6 +546,35 @@ fun InstallScreen(
         }
     }
 
+    val selectTempRootBootLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data?.let { uri -> tempRootBootUri = uri }
+        }
+    }
+    val selectTempRootXblLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data?.let { uri -> tempRootXblUri = uri }
+        }
+    }
+    val selectTempRootUefiLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data?.let { uri -> tempRootUefiUri = uri }
+        }
+    }
+    val selectTempRootVendorBootLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.data?.let { uri -> tempRootVendorBootUri = uri }
+        }
+    }
+
     val state = InstallUiState(
         installMethod = installMethod,
         lkmSelection = lkmSelection,
@@ -524,6 +610,20 @@ fun InstallScreen(
         spoofEnabled = spoofEnabled,
         spoofRelease = spoofRelease,
         spoofVersion = spoofVersion,
+        tempRootShown = tempRootShown,
+        tempRootExploitIndex = tempRootExploitIndex,
+        tempRootExploitOptions = tempRootExploitOptions,
+        tempRootOtaUrl = tempRootOtaUrl,
+        tempRootBootUri = tempRootBootUri,
+        tempRootXblUri = tempRootXblUri,
+        tempRootUefiUri = tempRootUefiUri,
+        tempRootVendorBootUri = tempRootVendorBootUri,
+        tempRootCve98260Builtin = tempRootCve98260Builtin,
+        tempRootUhidrootBuiltin = tempRootUhidrootBuiltin,
+        tempRootCve98260Cached = tempRootCve98260Cached,
+        tempRootGhostlockCached = tempRootGhostlockCached,
+        tempRootUhidrootCached = tempRootUhidrootCached,
+        tempRootRecommendedIndex = tempRootRecommendationIndex,
     )
     val actions = InstallScreenActions(
         onBack = dropUnlessResumed { navigator.pop() },
@@ -560,6 +660,34 @@ fun InstallScreen(
             }
         },
         onNext = {
+            if (installMethod == null && tempRootExploitIndex > 0 && state.tempRootReady) {
+                if (tempRootExploitIndex == TEMP_ROOT_EXPLOIT_DIRTYFRAG_INDEX ||
+                    tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX ||
+                    tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                    tempRootExploitIndex == TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX ||
+                    tempRootExploitIndex == TEMP_ROOT_EXPLOIT_DIRTYWRAP_INDEX
+                ) {
+                    navigator.push(
+                        Route.Flash(
+                            FlashIt.TempRoot(
+                                exploitIndex = tempRootExploitIndex,
+                                otaUrl = tempRootOtaUrl,
+                                bootUri = tempRootBootUri,
+                                xblUri = tempRootXblUri,
+                                uefiUri = tempRootUefiUri,
+                                vendorBootUri = tempRootVendorBootUri,
+                            )
+                        )
+                    )
+                } else {
+                    showMessage(
+                        resources.getString(
+                            R.string.temp_root_not_implemented,
+                            tempRootExploitOptions[tempRootExploitIndex.coerceIn(0, tempRootExploitOptions.lastIndex)]
+                        )
+                    )
+                }
+            } else {
             val isLkmSelected = lkmSelection != LkmSelection.KmiNone
             val isKmiUnknown = currentKmi.isBlank()
             val isKmiUnresolved = when (installMethod) {
@@ -573,6 +701,7 @@ fun InstallScreen(
                 showChooseKmiDialog.value = true
             } else {
                 onInstall()
+            }
             }
         },
         onAdvancedOptionsClicked = {
@@ -668,7 +797,47 @@ fun InstallScreen(
         },
         onBlockModulesChange = {
             blockModules = it
-        }
+        },
+        onTempRootClicked = {
+            tempRootShown = !tempRootShown
+            if (tempRootShown) {
+                tempRootRecommendationIndex =
+                    TempRootHistory.recommendedIndex(context, runningRelease)
+                tempRootCacheRefreshKey += 1
+            }
+        },
+        onTempRootExploitSelected = {
+            tempRootExploitIndex = it
+            if (it > 0) installMethod = null
+        },
+        onTempRootOtaUrlChange = {
+            tempRootOtaUrl = it
+        },
+        onSelectTempRootBoot = {
+            selectTempRootBootLauncher.launch(Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/x-boot-img"))
+            })
+        },
+        onClearTempRootBoot = { tempRootBootUri = null },
+        onSelectTempRootXbl = {
+            selectTempRootXblLauncher.launch(Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+            })
+        },
+        onClearTempRootXbl = { tempRootXblUri = null },
+        onSelectTempRootUefi = {
+            selectTempRootUefiLauncher.launch(Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+            })
+        },
+        onClearTempRootUefi = { tempRootUefiUri = null },
+        onSelectTempRootVendorBoot = {
+            selectTempRootVendorBootLauncher.launch(Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+            })
+        },
+        onClearTempRootVendorBoot = { tempRootVendorBootUri = null },
     )
 
     when (LocalUiMode.current) {

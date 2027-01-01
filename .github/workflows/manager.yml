@@ -66,18 +66,6 @@ jobs:
       CODEBERG_TOKEN: ${{ secrets.CODEBERG_TOKEN }}
       CODEBERG_ARTIFACT_REPO: ${{ vars.CODEBERG_ARTIFACT_REPO || 'zako_nya/SukiSU-CI' }}
       CODEBERG_ARTIFACT_TOKEN: ${{ secrets.CODEBERG_ARTIFACT_TOKEN || secrets.CODEBERG_TOKEN }}
-      # The KPM tools live in a different repository (SukiSU_KernelPatch_patch)
-      # than the one this job builds. Forgejo's built-in GITHUB_TOKEN is an
-      # Actions task token bound to *this* repository: for any other one the API
-      # answers 404, not 403 (permissions.RepoAccess calls ctx.NotFound when
-      # task.RepoID differs), which surfaced as "HTTP 404 for .../releases".
-      # Never fall back to it here. The release assets are public, so an empty
-      # value is the normal case; set CHECKOUT_TOKEN only if that repository
-      # goes private again.
-      KPM_TOOLS_TOKEN: ${{ secrets.CHECKOUT_TOKEN || vars.CHECKOUT_TOKEN }}
-      # Same knob as build-kpm-lkm.yml: empty falls back to the rolling
-      # kpm-ci release inside downloadKpmTools/bundleKpmModules.
-      KPM_RELEASE_TAG: ${{ vars.KPM_RELEASE_TAG }}
 
     steps:
 
@@ -268,9 +256,6 @@ jobs:
 
       - name: Build with Gradle
         env:
-          # downloadKpmTools and bundleKpmModules resolve the newest release
-          # themselves; KPM_TOOLS_TOKEN is unset here because the assets are
-          # public and a token for another repository only breaks the fetch.
           PR_BUILD_FLAG: ${{ inputs.keystore != '' && '1' || '' }}
         run: |
           set -eux

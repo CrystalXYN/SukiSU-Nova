@@ -10,6 +10,7 @@
 | 文件 | 用途 | 语言 |
 | --- | --- | --- |
 | `setup_cargo_config.py` | 从 `ANDROID_NDK_ROOT` 生成 `.cargo/config.toml`，模板见 `.cargo/config.example.toml` | Python 3 |
+| `setup-rust.sh` | Linux/macOS：国内网络装 rustup 与工具链（stable + 3 个 Android target + `nightly-2026-09-23`/rust-src），默认走 rsproxy | Bash |
 | `setup-rust-build.ps1` | Windows 下导出 NDK 交叉编译环境变量（`CC_*` / `CXX_*` / `CARGO_TARGET_*_LINKER`），与 `.github/scripts/setup-rust-build.sh` 等价 | PowerShell |
 | `generate_material_icons.ps1` | 裁剪 material-icons-extended，生成体积更小的 `manager/app/libs/material-icons-custom.jar` | PowerShell |
 | `allowlist.bt` | bpftrace 脚本：打印内核侧 `root_profile` 结构布局，排查 allowlist 字段偏移 | bpftrace |

@@ -3,10 +3,16 @@ package com.sukisu.nova.ui.screen.install
 import  androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
@@ -112,6 +118,25 @@ internal fun InstallScreenMaterial(
             )
         },
         snackbarHost = { SnackBarHost(hostState = snackBarHost, modifier = Modifier.safeDrawingPadding()) },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                ) {
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = uiState.canInstall,
+                        onClick = actions.onNext,
+                    ) { Text(stringResource(R.string.install_next)) }
+                }
+            }
+        },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Column(
@@ -143,7 +168,7 @@ internal fun InstallScreenMaterial(
                     } else {
                         uiState.partitionSelectionIndex
                     }
-                    if (isGkiDevice && partitionItems.isNotEmpty() && uiState.installMethod !is InstallMethod.HorizonKernel) add {
+                    if (partitionItems.isNotEmpty() && uiState.installMethod !is InstallMethod.HorizonKernel) add {
                         SegmentedDropdownItem(
                             enabled = uiState.canSelectPartition,
                             items = partitionItems,
@@ -417,6 +442,189 @@ internal fun InstallScreenMaterial(
                     )
                 }
             }
+            // 临时 Root
+            SegmentedColumn(
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                item {
+                    val rotationState by animateFloatAsState(
+                        targetValue = if (uiState.tempRootShown) 180f else 0f,
+                        label = "TempRootRotationAnimation"
+                    )
+                    SegmentedListItem(
+                        headlineContent = { Text(stringResource(R.string.temp_root)) },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Filled.ExpandMore,
+                                contentDescription = stringResource(R.string.expand),
+                                modifier = Modifier.graphicsLayer { rotationZ = rotationState }
+                            )
+                        },
+                        onClick = actions.onTempRootClicked
+                    )
+                }
+                item(visible = uiState.tempRootShown) {
+                    SegmentedDropdownItem(
+                        title = stringResource(R.string.temp_root_select_exploit),
+                        items = uiState.tempRootExploitOptions,
+                        selectedIndex = uiState.tempRootExploitIndex,
+                        onItemSelected = actions.onTempRootExploitSelected,
+                    )
+                }
+                item(visible = uiState.tempRootShown && uiState.tempRootRecommendedIndex > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.temp_root_success_record_recommend,
+                            uiState.tempRootExploitOptions
+                                .getOrNull(uiState.tempRootRecommendedIndex)
+                                .orEmpty(),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
+                item(
+                    visible = uiState.tempRootShown && (
+                        uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX ||
+                            uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                            uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX
+                    )
+                ) {
+                    SegmentedListItem(
+                        headlineContent = { Text(stringResource(R.string.temp_root_boot_image)) },
+                        supportingContent = {
+                            Text(
+                                uiState.tempRootBootUri?.lastPathSegment
+                                    ?: stringResource(R.string.temp_root_boot_image_empty)
+                            )
+                        },
+                        trailingContent = {
+                            if (uiState.tempRootBootUri != null) {
+                                IconButton(onClick = actions.onClearTempRootBoot) {
+                                    Icon(Icons.Filled.Close, stringResource(R.string.temp_root_clear))
+                                }
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                            }
+                        },
+                        onClick = actions.onSelectTempRootBoot,
+                    )
+                }
+                item(
+                    visible = uiState.tempRootShown &&
+                        uiState.tempRootBootUri == null &&
+                        uiState.tempRootOtaUrl.isBlank() &&
+                        uiState.tempRootCachedProfile
+                ) {
+                    Text(
+                        text = stringResource(R.string.temp_root_cached_offsets_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
+                item(
+                    visible = uiState.tempRootShown &&
+                        uiState.tempRootBootUri == null &&
+                        !uiState.tempRootCachedProfile &&
+                        ((uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX &&
+                            uiState.tempRootCve98260Builtin) ||
+                            (uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX &&
+                                uiState.tempRootUhidrootBuiltin))
+                ) {
+                    Text(
+                        text = stringResource(R.string.temp_root_boot_builtin_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
+                item(
+                    visible = uiState.tempRootShown && (
+                        uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                            uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX
+                        )
+                ) {
+                    Text(
+                        text = stringResource(R.string.temp_root_lsprivilege_extras),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                    )
+                }
+                item(
+                    visible = uiState.tempRootShown && (
+                        uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                            uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX
+                        )
+                ) {
+                    SegmentedListItem(
+                        headlineContent = { Text(stringResource(R.string.temp_root_xbl_config)) },
+                        supportingContent = { Text(uiState.tempRootXblUri?.lastPathSegment ?: stringResource(R.string.temp_root_clear)) },
+                        trailingContent = {
+                            if (uiState.tempRootXblUri != null) {
+                                IconButton(onClick = actions.onClearTempRootXbl) {
+                                    Icon(Icons.Filled.Close, stringResource(R.string.temp_root_clear))
+                                }
+                            }
+                        },
+                        onClick = actions.onSelectTempRootXbl,
+                    )
+                }
+                item(
+                    visible = uiState.tempRootShown && (
+                        uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                            uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX
+                        )
+                ) {
+                    SegmentedListItem(
+                        headlineContent = { Text(stringResource(R.string.temp_root_uefi)) },
+                        supportingContent = { Text(uiState.tempRootUefiUri?.lastPathSegment ?: stringResource(R.string.temp_root_clear)) },
+                        trailingContent = {
+                            if (uiState.tempRootUefiUri != null) {
+                                IconButton(onClick = actions.onClearTempRootUefi) {
+                                    Icon(Icons.Filled.Close, stringResource(R.string.temp_root_clear))
+                                }
+                            }
+                        },
+                        onClick = actions.onSelectTempRootUefi,
+                    )
+                }
+                item(
+                    visible = uiState.tempRootShown && (
+                        uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                            uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX
+                        )
+                ) {
+                    SegmentedListItem(
+                        headlineContent = { Text(stringResource(R.string.temp_root_vendor_boot)) },
+                        supportingContent = { Text(uiState.tempRootVendorBootUri?.lastPathSegment ?: stringResource(R.string.temp_root_clear)) },
+                        trailingContent = {
+                            if (uiState.tempRootVendorBootUri != null) {
+                                IconButton(onClick = actions.onClearTempRootVendorBoot) {
+                                    Icon(Icons.Filled.Close, stringResource(R.string.temp_root_clear))
+                                }
+                            }
+                        },
+                        onClick = actions.onSelectTempRootVendorBoot,
+                    )
+                }
+                item(
+                    visible = uiState.tempRootShown && (
+                        uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX ||
+                            uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                            uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX
+                        )
+                ) {
+                    SegmentedTextField(
+                        value = uiState.tempRootOtaUrl,
+                        onValueChange = actions.onTempRootOtaUrlChange,
+                        label = stringResource(R.string.temp_root_ota_url),
+                        lineLimits = TextFieldLineLimits.SingleLine
+                    )
+                }
+            }
             // AnyKernel3 刷写
             (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
                 SegmentedColumn(
@@ -446,13 +654,7 @@ internal fun InstallScreenMaterial(
                     }
                 }
             }
-            Button(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                enabled = uiState.canInstall,
-                onClick = actions.onNext
-            ) { Text(stringResource(R.string.install_next)) }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

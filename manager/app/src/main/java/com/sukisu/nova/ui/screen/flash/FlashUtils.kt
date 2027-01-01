@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import com.sukisu.nova.R
@@ -35,6 +36,16 @@ import com.sukisu.nova.ui.util.LkmSelection
 import com.sukisu.nova.ui.util.downloadBoot
 import com.sukisu.nova.ksuApp
 import com.sukisu.nova.ui.navigation3.deleteExternalZipCache
+import com.sukisu.nova.ui.screen.install.Cve98260Runner
+import com.sukisu.nova.ui.screen.install.DirtyFragRunner
+import com.sukisu.nova.ui.screen.install.GhostlockRunner
+import com.sukisu.nova.ui.screen.install.TEMP_ROOT_EXPLOIT_CVE98260_INDEX
+import com.sukisu.nova.ui.screen.install.TEMP_ROOT_EXPLOIT_DIRTYFRAG_INDEX
+import com.sukisu.nova.ui.screen.install.TEMP_ROOT_EXPLOIT_DIRTYWRAP_INDEX
+import com.sukisu.nova.ui.screen.install.TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX
+import com.sukisu.nova.ui.screen.install.TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX
+import com.sukisu.nova.ui.screen.install.TempRootHistory
+import com.sukisu.nova.ui.screen.install.UhidrootRunner
 import com.sukisu.nova.ui.util.flashModule
 import com.sukisu.nova.ui.util.installBoot
 import com.sukisu.nova.ui.util.installKpmKernelModule
@@ -129,6 +140,20 @@ sealed class FlashIt : Parcelable {
     /** Runs [steps] in order and stops at the first failure. */
     @Parcelize
     data class Sequence(val steps: List<FlashIt>) : FlashIt()
+
+    /**
+     * Temporary-root exploit selected on the install page. [exploitIndex] uses
+     * the same indices as the install-page dropdown.
+     */
+    @Parcelize
+    data class TempRoot(
+        val exploitIndex: Int,
+        val otaUrl: String = "",
+        val bootUri: Uri? = null,
+        val xblUri: Uri? = null,
+        val uefiUri: Uri? = null,
+        val vendorBootUri: Uri? = null,
+    ) : FlashIt()
 
     @Parcelize
     data object FlashRestore : FlashIt()
@@ -226,7 +251,63 @@ fun flashIt(
         FlashIt.RemoveKpmModule -> removeKpmKernelModule(onStdout, onStderr)
         FlashIt.FlashRestore -> restoreBoot(onStdout, onStderr)
         FlashIt.FlashUninstall -> uninstallPermanently(onStdout, onStderr)
+
+        is FlashIt.TempRoot -> runTempRoot(flashIt, onStdout)
     }
+}
+
+/**
+ * Runs a temporary-root exploit on the Flash screen so its output appears in
+ * the same streaming log view as regular kernel patching.
+ */
+private fun runTempRoot(flashIt: FlashIt.TempRoot, onStdout: (String) -> Unit): FlashResult {
+    // The runners emit line-terminated chunks; FlashEffect appends one newline
+    // per onStdout call, so split and trim to keep the log single-spaced.
+    val emit: (String) -> Unit = { chunk ->
+        val lines = chunk.trimEnd('\n', '\r').split("\n")
+        for (line in lines) onStdout(line)
+    }
+    val context = ksuApp
+    val code = try {
+        runBlocking(Dispatchers.IO) {
+            when (flashIt.exploitIndex) {
+                TEMP_ROOT_EXPLOIT_DIRTYFRAG_INDEX ->
+                    DirtyFragRunner.run(context, context.packageName, emit)
+                TEMP_ROOT_EXPLOIT_CVE98260_INDEX ->
+                    Cve98260Runner.run(
+                        context, flashIt.bootUri, flashIt.otaUrl,
+                        flashIt.xblUri, flashIt.uefiUri, flashIt.vendorBootUri, emit,
+                    )
+                TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ->
+                    GhostlockRunner.run(
+                        context, flashIt.otaUrl, flashIt.bootUri,
+                        flashIt.xblUri, flashIt.uefiUri, flashIt.vendorBootUri, emit,
+                    )
+                TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX ->
+                    UhidrootRunner.run(context, flashIt.otaUrl, flashIt.bootUri, emit)
+                TEMP_ROOT_EXPLOIT_DIRTYWRAP_INDEX ->
+                    GhostlockRunner.runDirtyWrap(context, emit)
+                else -> {
+                    emit("Temporary root exploit is not implemented for this selection.\n")
+                    1
+                }
+            }
+        }
+    } catch (e: Exception) {
+        emit("ERROR: ${e.message ?: e.javaClass.simpleName}\n")
+        2
+    }
+    if (code == 0 && flashIt.exploitIndex > 0) {
+        val release = runCatching { System.getProperty("os.version", "").trim() }.getOrDefault("")
+        TempRootHistory.recordSuccess(context, flashIt.exploitIndex, release)
+    }
+    val err = when {
+        code == 0 -> ""
+        flashIt.exploitIndex == TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX && code == 4 ->
+            "Temporary root finished with unreachable targets (exit code 4)."
+        else -> "Temporary root failed (exit code $code)."
+    }
+    return FlashResult(code, err, showReboot = false)
 }
 
 @Composable

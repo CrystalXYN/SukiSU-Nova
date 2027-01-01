@@ -12,6 +12,10 @@ param(
    [int]$ANDROID_SDK_LEVEL
 )
 
+# 国内网络下 rustup 默认走 rsproxy 镜像；已显式设置就保留用户值
+if (-not $env:RUSTUP_DIST_SERVER) { $env:RUSTUP_DIST_SERVER = "https://rsproxy.cn" }
+if (-not $env:RUSTUP_UPDATE_ROOT) { $env:RUSTUP_UPDATE_ROOT = "https://rsproxy.cn/rustup" }
+
 # 检查 NDK 环境变量
 if (-not $env:ANDROID_NDK_HOME) {
    Write-Error "ANDROID_NDK_HOME 环境变量未设置"

@@ -1,0 +1,323 @@
+name: Build ARM64 Release (from source)
+
+# 从源码构建 arm64 release 产物：ksuinit、ksud、全部 KMI 的 kernelsu.ko 和 Manager APK。
+# 仓库不再内置预编译的 LKM / ksuinit / ksud；本 workflow 可在 GitHub 托管 runner 上独立运行。
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  ANDROID_NDK_VERSION: 30.0.16248370
+  ANDROID_PLATFORM: platforms;android-37.2
+  ANDROID_PLATFORM_FALLBACK: platforms;android-37.0
+  ANDROID_BUILD_TOOLS: build-tools;37.0.0
+  ANDROID_CMAKE: cmake;3.22.1
+
+jobs:
+  # ------------------------------------------------------------------
+  # 计算和 Gradle 一致的 versionCode，供 LKM 构建使用
+  # ------------------------------------------------------------------
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version_code: ${{ steps.version.outputs.version_code }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute version code
+        id: version
+        run: |
+          set -euo pipefail
+          count="$(git rev-list --count HEAD)"
+          code=$((30000 + count + 996))
+          echo "version_code=$code" >> "$GITHUB_OUTPUT"
+          echo "KSU version code: $code"
+
+  # ------------------------------------------------------------------
+  # 构建 8 个 KMI 的 arm64 kernelsu.ko（官方 GKI 源码，浅克隆）
+  # 每个 KMI 单独下载一份 GKI 源码，构建成功后立即删除源码和 KDIR，
+  # 避免在 runner 上同时保留多份内核源码占用磁盘。
+  # ------------------------------------------------------------------
+  lkm:
+    needs: version
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        kmi:
+          - android12-5.10
+          - android13-5.10
+          - android13-5.15
+          - android14-5.15
+          - android14-6.1
+          - android15-6.6
+          - android16-6.12
+          - android17-6.18
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Kbuild 会读取 git commit 数和 tag；同时避免仓库处于 shallow 状态。
+          fetch-depth: 0
+
+      - name: Install GKI kernel build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential flex bison bc libssl-dev libelf-dev cpio rsync \
+            python3 python3-pyelftools git curl unzip
+
+      - name: Build ${{ matrix.kmi }} kernelsu.ko (arm64)
+        env:
+          KMI: ${{ matrix.kmi }}
+          KSU_VERSION_CODE: ${{ needs.version.outputs.version_code }}
+          JOBS: 4
+        run: |
+          set -euo pipefail
+          chmod +x kernel/build-gki-lkm.sh
+          mkdir -p out
+          kernel/build-gki-lkm.sh "$KMI" "out/${KMI}_kernelsu.ko"
+
+      - name: Upload ${{ matrix.kmi }} kernelsu.ko
+        uses: actions/upload-artifact@v4
+        with:
+          name: lkm-${{ matrix.kmi }}
+          path: out/${{ matrix.kmi }}_kernelsu.ko
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
+  # 构建 arm64 ksuinit + ksud + release APK
+  # ------------------------------------------------------------------
+  arm64:
+    needs: [version, lkm]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4.0.1
+        with:
+          cmdline-tools-version: 14742923
+          packages: ''
+
+      - name: Install Android SDK / NDK / CMake
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager \
+            "$ANDROID_PLATFORM" \
+            "$ANDROID_PLATFORM_FALLBACK" \
+            "$ANDROID_BUILD_TOOLS" \
+            "ndk;${ANDROID_NDK_VERSION}" \
+            "$ANDROID_CMAKE" \
+            "platform-tools"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          test -n "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/${ANDROID_NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Setup Rust (stable, aarch64-linux-android)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install native build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang libclang-dev pkg-config
+          # bindgen 必须加载系统 libclang（带完整 resource dir），不能误用 NDK 里的。
+          libclang="$(find /usr/lib/llvm-* /usr/lib/x86_64-linux-gnu -maxdepth 2 -name 'libclang.so' 2>/dev/null | head -n1)"
+          test -n "$libclang"
+          echo "LIBCLANG_PATH=$(dirname "$libclang")" >> "$GITHUB_ENV"
+          # GitHub runner 直连 GitHub 比国内代理更稳；Cargo.lock/Cargo.toml 里的
+          # gh-proxy 前缀通过 git insteadOf 透明改写到 github.com。
+          git config --global url."https://github.com/".insteadOf "https://gh-proxy.org/https://github.com/"
+          mkdir -p .cargo
+          printf '[net]\ngit-fetch-with-cli = true\n' > .cargo/config.toml
+
+      - name: Download LKM artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: lkm-*
+          path: artifacts/lkm
+          merge-multiple: true
+
+      - name: Build ksuinit (arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/setup-rust-build.sh aarch64-linux-android 26
+          builtins="$("$CLANG_PATH" --print-resource-dir)/lib/linux/libclang_rt.builtins-aarch64-android.a"
+          test -f "$builtins"
+          export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wno-unused-command-line-argument -C link-arg=$builtins"
+          cargo build --package ksuinit --target aarch64-linux-android --release
+          mkdir -p out/kernelsu userspace/ksud/bin/aarch64
+          cp target/aarch64-linux-android/release/ksuinit out/kernelsu/ksuinit
+          cp out/kernelsu/ksuinit userspace/ksud/bin/aarch64/ksuinit
+          file out/kernelsu/ksuinit
+
+      - name: Prepare ksud embedded assets (arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          ko_files=(artifacts/lkm/*.ko)
+          if [ "${#ko_files[@]}" -ne 8 ]; then
+            echo "Expected 8 LKM modules, got ${#ko_files[@]}" >&2
+            ls -la artifacts/lkm >&2 || true
+            exit 1
+          fi
+          cp "${ko_files[@]}" userspace/ksud/bin/aarch64/
+          ls -la userspace/ksud/bin/aarch64/
+
+      - name: Build ksud (arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source .github/scripts/setup-rust-build.sh aarch64-linux-android 26
+          cargo build --package ksud --target aarch64-linux-android --release
+          mkdir -p out/kernelsu manager/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/ksud out/kernelsu/ksud
+          cp out/kernelsu/ksud manager/app/src/main/jniLibs/arm64-v8a/libksud.so
+          file manager/app/src/main/jniLibs/arm64-v8a/libksud.so
+
+      - name: Configure release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE }}
+          KEYSTORE_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > manager/key.jks
+            key_alias="${KEYSTORE_ALIAS:-key0}"
+            store_pass="${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is required when KEYSTORE is set}"
+            key_pass="${KEY_PASSWORD:-$store_pass}"
+            echo "Using signing keystore from repository secrets"
+          else
+            keytool -genkeypair -v \
+              -keystore manager/key.jks \
+              -storetype PKCS12 \
+              -alias key0 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=SukiSU-Nova Build, OU=CI, O=SukiSU-Nova, L=Unknown, ST=Unknown, C=US"
+            key_alias=key0
+            store_pass=android
+            key_pass=android
+            echo "::warning::KEYSTORE secret not configured; signing with an ephemeral release key"
+          fi
+          cat >> manager/gradle.properties <<EOF
+
+          KEYSTORE_FILE=key.jks
+          KEYSTORE_PASSWORD=$store_pass
+          KEY_ALIAS=$key_alias
+          KEY_PASSWORD=$key_pass
+          EOF
+
+      - name: Build Manager release APK (arm64 only)
+        working-directory: manager
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleRelease -PksuAbi=arm64-v8a
+
+      - name: Verify APK is arm64-only release build
+        run: |
+          set -euo pipefail
+          apk="$(ls manager/app/build/outputs/apk/release/*.apk | head -n1)"
+          test -s "$apk"
+          if unzip -l "$apk" | grep -E 'lib/(armeabi-v7a|x86_64|riscv64)/'; then
+            echo "Unexpected non-arm64 native libraries in $apk" >&2
+            exit 1
+          fi
+          unzip -l "$apk" | grep -q 'lib/arm64-v8a/libksud.so'
+          echo "Verified arm64-only APK: $apk"
+
+      - name: Collect outputs
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp out/kernelsu/ksuinit dist/ksuinit
+          cp out/kernelsu/ksud dist/ksud
+          cp manager/app/build/outputs/apk/release/*.apk dist/
+          ls -la dist
+
+      - name: Upload ksuinit (arm64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksuinit-arm64
+          path: dist/ksuinit
+          if-no-files-found: error
+
+      - name: Upload ksud (arm64)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksud-arm64
+          path: dist/ksud
+          if-no-files-found: error
+
+      - name: Upload Manager APK (arm64 release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: manager-arm64-release
+          path: dist/*.apk
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------
+  # 汇总成一个可直接下载的发布包
+  # ------------------------------------------------------------------
+  bundle:
+    needs: [lkm, arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create combined release archive
+        run: |
+          set -euo pipefail
+          mkdir -p dist/lkm
+          cp artifacts/ksuinit-arm64/ksuinit dist/
+          cp artifacts/ksud-arm64/ksud dist/
+          cp artifacts/manager-arm64-release/*.apk dist/
+          cp artifacts/lkm-*/*.ko dist/lkm/
+          (cd dist && sha256sum ksuinit ksud *.apk lkm/*.ko > SHA256SUMS.txt)
+          zip -r sukisu-nova-arm64-release.zip dist
+          ls -la dist dist/lkm
+
+      - name: Upload combined archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: sukisu-nova-arm64-release
+          path: sukisu-nova-arm64-release.zip
+          if-no-files-found: error

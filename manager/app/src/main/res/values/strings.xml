@@ -396,6 +396,21 @@
     <string name="install_block_modules_unknown_title">Block unrecognized modules?</string>
     <string name="install_block_modules_unknown_content">These modules are not on the known anti-root list: %1$s. If first stage init needs one of them, the device may fail to boot. Continue only if you are sure they are safe to block.</string>
     <string name="advanced_options">Advanced Options</string>
+    <string name="temp_root">Temporary Root</string>
+    <string name="temp_root_select_exploit">Select exploit</string>
+    <string name="temp_root_ota_url">OTA link</string>
+    <string name="temp_root_boot_image">boot.img (parsed locally)</string>
+    <string name="temp_root_boot_image_empty">Select boot.img</string>
+    <string name="temp_root_boot_builtin_hint">Built-in kernel offset table matched; boot.img is optional and a parsed profile overrides it</string>
+    <string name="temp_root_cached_offsets_hint">Saved offsets for the running kernel are available; run directly without parsing again. Selecting a new boot.img or OTA will re-parse and update them</string>
+    <string name="temp_root_success_record_recommend">%1$s has a success record; recommend selecting this exploit</string>
+    <string name="temp_root_lsprivilege_extras">Sidecar mapping images (optional: xbl_config / uefi / vendor_boot)</string>
+    <string name="temp_root_xbl_config">xbl_config.img</string>
+    <string name="temp_root_uefi">uefi.img</string>
+    <string name="temp_root_vendor_boot">vendor_boot.img (MediaTek)</string>
+    <string name="temp_root_clear">Clear</string>
+    <string name="temp_root_exploit_none">Not selected</string>
+    <string name="temp_root_not_implemented">Temporary root flow is not wired up yet (%1$s)</string>
     <string name="expand">Expand</string>
     <string name="download_channel_name">Module Downloads</string>
     <string name="download_progress_title">Downloading %s</string>
@@ -1986,4 +2001,10 @@
     <string name="dynamic_wallpaper_frame_rate_auto">Auto</string>
     <string name="dynamic_wallpaper_playback_speed">Playback speed</string>
     <string name="dynamic_wallpaper_playback_scope">Applies to every dynamic wallpaper</string>
+    <string name="temp_root_dirtyfrag_success">Temporary root started (DirtyFrag); check root status</string>
+    <string name="temp_root_dirtyfrag_failed">Temporary root failed (exit code %1$d)</string>
+    <string name="temp_root_ghostlock_success">Temporary root started (CVE-2026-43499); check root status</string>
+    <string name="temp_root_ghostlock_failed">Temporary root failed (CVE-2026-43499, exit code %1$d)</string>
+    <string name="temp_root_uhidroot_success">Temporary root started (CVE-2026-99491); check root status</string>
+    <string name="temp_root_uhidroot_failed">Temporary root failed (CVE-2026-99491, exit code %1$d)</string>
 </resources>

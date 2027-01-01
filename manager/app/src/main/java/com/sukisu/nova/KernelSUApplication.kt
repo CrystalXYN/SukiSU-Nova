@@ -25,12 +25,15 @@ import com.sukisu.nova.data.repository.SuperUserRepositoryImpl
 import com.sukisu.nova.data.repository.ThemeMediaInterceptor
 import com.sukisu.nova.data.repository.protectThemeStoreRedirectCredentials
 import com.sukisu.nova.ui.util.BuiltinAppIcons
+import com.sukisu.nova.ui.util.DefaultTheme
+import com.sukisu.nova.ui.viewmodel.SettingsViewModel
 import com.sukisu.nova.ui.viewmodel.SuperUserViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import com.sukisu.nova.BuildConfig
 import okhttp3.Cache
 import okhttp3.Dispatcher
@@ -107,6 +110,19 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
     private fun isUserUnlocked(): Boolean =
         getSystemService(UserManager::class.java)?.isUserUnlocked == true
 
+    private fun applyPackagedDefaultThemeIfNeeded() {
+        if (DefaultTheme.isApplied(this)) return
+        val settingsViewModel = ViewModelProvider(this)[SettingsViewModel::class.java]
+        val applied = runBlocking(Dispatchers.IO) {
+            settingsViewModel.applyPackagedDefaultTheme(this@KernelSUApplication, DefaultTheme.ASSET_PATH)
+        }
+        if (applied) {
+            DefaultTheme.markApplied(this)
+        } else {
+            Log.w(TAG, "Packaged default theme could not be applied")
+        }
+    }
+
     @RequiresApi(Build.VERSION_CODES.Q)
     override fun onCreate() {
         super.onCreate()
@@ -116,6 +132,8 @@ class KernelSUApplication : Application(), ViewModelStoreOwner, coil.ImageLoader
         if (!isUserUnlocked()) {
             return
         }
+
+        applyPackagedDefaultThemeIfNeeded()
 
         // Launcher components are intentionally left alone while the process starts. An update
         // resets their enabled states to the manifest defaults, so the first launch after a

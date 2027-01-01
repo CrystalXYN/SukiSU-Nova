@@ -1569,6 +1569,37 @@ homePillScale = if (options.homeCardDisplay) source.homePillScale else null,
         }
     }
 
+    /**
+     * Imports and applies the theme package bundled in assets as a fresh theme. Used once on
+     * startup before the main UI is composed so the app opens directly with the packaged theme.
+     */
+    suspend fun applyPackagedDefaultTheme(context: Context, assetPath: String): Boolean {
+        val appContext = context.applicationContext
+        val tempPackage = File(appContext.cacheDir, "packaged_default_theme.sukisu")
+        var imported: ImportedTheme? = null
+        return try {
+            appContext.assets.open(assetPath).use { input ->
+                tempPackage.outputStream().use { output -> input.copyTo(output) }
+            }
+            val loaded = withContext(Dispatchers.IO) {
+                ThemePackageStorage.import(appContext, Uri.fromFile(tempPackage)).getOrThrow()
+            }
+            imported = loaded
+            withContext(Dispatchers.IO) {
+                applyImportedTheme(appContext, loaded, ThemePackageOptions(), clearFirst = true)
+            }
+            ThemeTrialManager.clear(appContext)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        } finally {
+            imported?.temporaryFiles()?.forEach { path -> runCatching { File(path).delete() } }
+            runCatching { tempPackage.delete() }
+        }
+    }
+
     fun startThemeTrial(context: Context, packageFile: File) {
         val appContext = context.applicationContext
         val taskId = context.findActivity()?.taskId

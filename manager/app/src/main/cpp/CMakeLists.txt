@@ -5,7 +5,7 @@
 # Sets the minimum version of CMake required to build the native library.
 cmake_minimum_required(VERSION 3.18.1)
 
-project("kernelsu")
+project("kernelsu" LANGUAGES C CXX ASM)
 
 find_package(cxx REQUIRED CONFIG)
 link_libraries(cxx::cxx)
@@ -24,3 +24,28 @@ target_link_libraries(kernelsu ${log-lib})
 
 add_library(adbroot SHARED adbroot.cc)
 target_link_libraries(adbroot ${log-lib})
+
+# -DKSU_EXPLOITS=dirtyfrag,ghostlock（默认全编；=none 跳过全部，用于只验证 APK 功能/界面）
+set(KSU_EXPLOITS "dirtyfrag,ghostlock,cve98260" CACHE STRING "temporary-root native targets to build (comma separated, or none)")
+string(REPLACE "," ";" KSU_EXPLOIT_LIST "${KSU_EXPLOITS}")
+
+# DirtyFrag temporary-root exploit (arm64 only)
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    if("dirtyfrag" IN_LIST KSU_EXPLOIT_LIST)
+        add_subdirectory(dirtyfrag)
+    endif()
+endif()
+
+# Ghostlock (CVE-2026-43499 / DirtyWrap) temporary-root exploit (arm64 only)
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    if("ghostlock" IN_LIST KSU_EXPLOIT_LIST)
+        add_subdirectory(ghostlock)
+    endif()
+endif()
+
+# CVE-2026-98260 (cve-2026-98260-crystal) temporary-root exploit (arm64 only)
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    if("cve98260" IN_LIST KSU_EXPLOIT_LIST)
+        add_subdirectory(cve98260)
+    endif()
+endif()

@@ -1,4 +1,8 @@
 # shellcheck shell=bash
+# 国内网络下 rustup 默认走 rsproxy 镜像；已显式设置就保留用户值
+export RUSTUP_DIST_SERVER="${RUSTUP_DIST_SERVER:-https://rsproxy.cn}"
+export RUSTUP_UPDATE_ROOT="${RUSTUP_UPDATE_ROOT:-https://rsproxy.cn/rustup}"
+
 TRIPLE=$1
 ANDROID_SDK_LEVEL=$2
 LLVM_PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"

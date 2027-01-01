@@ -155,11 +155,11 @@ purpose, and a step that needs a long fetch from it is asking for trouble:
 - **Gradle** — `gradle-wrapper.properties` would download its distribution from
   `github.com`. The image ships Gradle 9.7.1 and the workflows call `gradle`
   instead of `./gradlew`.
-- **KPM tools** — `:app:downloadKpmTools` fetches `kptools-android` and `kpimg`
-  from `raw.githubusercontent.com`. The workflow sets `KPM_TOOLS_BASE_URL` to the
-  release assets of the mirrored KernelPatch repo, and the image also carries a
-  copy at `/opt/kpm-tools` that the job seeds into `app/build/generated/kpmTools`
-  after `gradle clean`.
+- **KPM tools** — no longer downloaded at build time. `kptools-android`
+  (`libkptools.so`), `kpimg` and the per-KMI `kpm-*.ko` modules are committed in
+  the tree under `manager/app/src/main/{jniLibs,assets}`, so the Gradle build
+  needs no network for KPM (the copies baked into the image at `/opt/kpm-tools`
+  are unused).
 - **crates.io** — `static.crates.io` accepts the TCP connection and then drops
   the TLS handshake (`unexpected eof while reading`), so a cargo download is a
   coin flip and one `hashbrown` download took a builtzygisk run down.

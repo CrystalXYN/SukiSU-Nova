@@ -27,12 +27,14 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,6 +137,24 @@ internal fun InstallScreenMiuix(
             )
         },
         popupHost = { },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(backgroundAwareColor(colorScheme.surface))
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    text = stringResource(id = R.string.install_next),
+                    enabled = uiState.canInstall,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    onClick = actions.onNext,
+                )
+            }
+        },
         snackbarHost = {
             SnackbarHost(
                 state = snackbarHost,
@@ -167,7 +187,7 @@ internal fun InstallScreenMiuix(
                         )
                     }
                     AnimatedVisibility(
-                        visible = isGkiDevice && uiState.canSelectPartition,
+                        visible = uiState.canSelectPartition,
                         enter = expandVertically(),
                         exit = shrinkVertically()
                     ) {
@@ -517,6 +537,159 @@ internal fun InstallScreenMiuix(
                         }
                     }
 
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                    ) {
+                        BasicComponent(
+                            title = stringResource(R.string.temp_root),
+                            onClick = actions.onTempRootClicked,
+                            endActions = {
+                                Icon(
+                                    if (uiState.tempRootShown) MiuixIcons.Symbol.ExpandLess.toImageVector() else MiuixIcons.Symbol.ExpandMore1.toImageVector(),
+                                    modifier = Modifier.size(16.dp),
+                                    tint = colorScheme.onSurfaceVariantActions,
+                                    contentDescription = stringResource(R.string.expand),
+                                )
+                            }
+                        )
+                        AnimatedVisibility(
+                            visible = uiState.tempRootShown,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            Column {
+                                OverlayDropdownPreference(
+                                    title = stringResource(R.string.temp_root_select_exploit),
+                                    items = uiState.tempRootExploitOptions,
+                                    selectedIndex = uiState.tempRootExploitIndex,
+                                    onSelectedIndexChange = actions.onTempRootExploitSelected,
+                                )
+                                if (uiState.tempRootRecommendedIndex > 0) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.temp_root_success_record_recommend,
+                                            uiState.tempRootExploitOptions
+                                                .getOrNull(uiState.tempRootRecommendedIndex)
+                                                .orEmpty(),
+                                        ),
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                }
+                                if (uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX ||
+                                    uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                                    uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX
+                                ) {
+                                    BasicComponent(
+                                        title = stringResource(R.string.temp_root_boot_image),
+                                        summary = uiState.tempRootBootUri?.lastPathSegment
+                                            ?: stringResource(R.string.temp_root_boot_image_empty),
+                                        onClick = actions.onSelectTempRootBoot,
+                                        endActions = {
+                                            if (uiState.tempRootBootUri != null) {
+                                                IconButton(onClick = actions.onClearTempRootBoot) {
+                                                    Icon(MiuixIcons.Symbol.Close1.toImageVector(), stringResource(R.string.temp_root_clear))
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                                if (uiState.tempRootBootUri == null &&
+                                    uiState.tempRootOtaUrl.isBlank() &&
+                                    uiState.tempRootCachedProfile
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.temp_root_cached_offsets_hint),
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                }
+                                if (uiState.tempRootBootUri == null &&
+                                    !uiState.tempRootCachedProfile &&
+                                    ((uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX &&
+                                        uiState.tempRootCve98260Builtin) ||
+                                        (uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX &&
+                                            uiState.tempRootUhidrootBuiltin))
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.temp_root_boot_builtin_hint),
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                }
+                                if (uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                                    uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.temp_root_lsprivilege_extras),
+                                        style = MiuixTheme.textStyles.footnote2,
+                                        color = colorScheme.onSurfaceVariantSummary,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                    )
+                                    BasicComponent(
+                                        title = stringResource(R.string.temp_root_xbl_config),
+                                        summary = uiState.tempRootXblUri?.lastPathSegment,
+                                        onClick = actions.onSelectTempRootXbl,
+                                        endActions = {
+                                            if (uiState.tempRootXblUri != null) {
+                                                IconButton(onClick = actions.onClearTempRootXbl) {
+                                                    Icon(MiuixIcons.Symbol.Close1.toImageVector(), stringResource(R.string.temp_root_clear))
+                                                }
+                                            }
+                                        },
+                                    )
+                                    BasicComponent(
+                                        title = stringResource(R.string.temp_root_uefi),
+                                        summary = uiState.tempRootUefiUri?.lastPathSegment,
+                                        onClick = actions.onSelectTempRootUefi,
+                                        endActions = {
+                                            if (uiState.tempRootUefiUri != null) {
+                                                IconButton(onClick = actions.onClearTempRootUefi) {
+                                                    Icon(MiuixIcons.Symbol.Close1.toImageVector(), stringResource(R.string.temp_root_clear))
+                                                }
+                                            }
+                                        },
+                                    )
+                                    BasicComponent(
+                                        title = stringResource(R.string.temp_root_vendor_boot),
+                                        summary = uiState.tempRootVendorBootUri?.lastPathSegment,
+                                        onClick = actions.onSelectTempRootVendorBoot,
+                                        endActions = {
+                                            if (uiState.tempRootVendorBootUri != null) {
+                                                IconButton(onClick = actions.onClearTempRootVendorBoot) {
+                                                    Icon(MiuixIcons.Symbol.Close1.toImageVector(), stringResource(R.string.temp_root_clear))
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
+                                if (uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_CVE98260_INDEX ||
+                                    uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ||
+                                    uiState.tempRootExploitIndex == TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX
+                                ) {
+                                    val otaUrlFieldState = rememberControlledTextFieldState(
+                                        uiState.tempRootOtaUrl,
+                                        actions.onTempRootOtaUrlChange,
+                                    )
+                                    TextField(
+                                        state = otaUrlFieldState,
+                                        label = stringResource(R.string.temp_root_ota_url),
+                                        useLabelAsPlaceholder = true,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                                        lineLimits = TextFieldLineLimits.SingleLine
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // AnyKernel3 刷写
                     (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
                         if (isAbDevice && method.slot != null) {
@@ -547,23 +720,7 @@ internal fun InstallScreenMiuix(
                         }
                     }
 
-                    TextButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                            text = stringResource(id = R.string.install_next),
-                            enabled = uiState.canInstall,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            onClick = actions.onNext
-                        )
-                    Spacer(
-                        Modifier.height(
-                            WindowInsets.navigationBars.asPaddingValues()
-                                .calculateBottomPadding() +
-                                    WindowInsets.captionBar.asPaddingValues()
-                                        .calculateBottomPadding()
-                        )
-                    )
+                    Spacer(Modifier.height(16.dp))
                 }
             }
         }

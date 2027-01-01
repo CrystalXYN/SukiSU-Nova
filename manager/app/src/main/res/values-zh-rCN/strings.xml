@@ -372,6 +372,21 @@
     <string name="install_block_modules_unknown_title">确认屏蔽未知模块？</string>
     <string name="install_block_modules_unknown_content">以下模块不在已知反 root 模块列表中：%1$s。如果第一阶段 init 需要其中某个模块，设备可能无法开机。请确认它们可以安全屏蔽后再继续。</string>
     <string name="advanced_options">高级选项</string>
+    <string name="temp_root">临时root</string>
+    <string name="temp_root_select_exploit">选择漏洞</string>
+    <string name="temp_root_ota_url">OTA链接</string>
+    <string name="temp_root_boot_image">boot.img（本地解析）</string>
+    <string name="temp_root_boot_image_empty">选择 boot.img</string>
+    <string name="temp_root_boot_builtin_hint">已内置当前内核偏移表，可直接运行；选择 boot.img 将解析 profile 覆盖内置表</string>
+    <string name="temp_root_cached_offsets_hint">已保存当前内核偏移，无需重新解析，可直接运行；重新选择 boot.img 或 OTA 会重新解析并更新</string>
+    <string name="temp_root_success_record_recommend">%1$s 有成功记录，推荐选择该漏洞</string>
+    <string name="temp_root_lsprivilege_extras">附加映射文件（可选：xbl_config / uefi / vendor_boot）</string>
+    <string name="temp_root_xbl_config">xbl_config.img</string>
+    <string name="temp_root_uefi">uefi.img</string>
+    <string name="temp_root_vendor_boot">vendor_boot.img（MediaTek）</string>
+    <string name="temp_root_clear">清除</string>
+    <string name="temp_root_exploit_none">未选择</string>
+    <string name="temp_root_not_implemented">临时root 流程尚未接入（%1$s）</string>
     <string name="expand">展开</string>
     <string name="download_channel_name">模块下载</string>
     <string name="download_progress_title">正在下载 %s</string>
@@ -1976,4 +1991,10 @@
     <string name="dynamic_wallpaper_frame_rate_auto">原始</string>
     <string name="dynamic_wallpaper_playback_speed">播放速度</string>
     <string name="dynamic_wallpaper_playback_scope">对所有动态壁纸生效</string>
+    <string name="temp_root_dirtyfrag_success">临时root 已执行（DirtyFrag），请查看 root 状态</string>
+    <string name="temp_root_dirtyfrag_failed">临时root 执行失败（退出码 %1$d）</string>
+    <string name="temp_root_ghostlock_success">临时root 已执行（CVE-2026-43499），请查看 root 状态</string>
+    <string name="temp_root_ghostlock_failed">临时root 执行失败（CVE-2026-43499，退出码 %1$d）</string>
+    <string name="temp_root_uhidroot_success">临时root 已执行（CVE-2026-99491），请查看 root 状态</string>
+    <string name="temp_root_uhidroot_failed">临时root 执行失败（CVE-2026-99491，退出码 %1$d）</string>
 </resources>

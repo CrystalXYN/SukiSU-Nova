@@ -5,6 +5,12 @@ import com.sukisu.nova.ui.kernelFlash.KpmPatchOption
 import com.sukisu.nova.ui.util.LkmSelection
 import com.sukisu.nova.ui.util.vermagicMatchesKernel
 
+internal const val TEMP_ROOT_EXPLOIT_DIRTYFRAG_INDEX = 1
+internal const val TEMP_ROOT_EXPLOIT_CVE98260_INDEX = 2
+internal const val TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX = 3
+internal const val TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX = 4
+internal const val TEMP_ROOT_EXPLOIT_DIRTYWRAP_INDEX = 5
+
 @Immutable
 internal data class InstallUiState(
     val installMethod: InstallMethod?,
@@ -41,12 +47,53 @@ internal data class InstallUiState(
     val spoofEnabled: Boolean = false,
     val spoofRelease: String,
     val spoofVersion: String,
+    val tempRootShown: Boolean = false,
+    val tempRootExploitIndex: Int = 0,
+    val tempRootExploitOptions: List<String> = emptyList(),
+    val tempRootOtaUrl: String = "",
+    val tempRootBootUri: android.net.Uri? = null,
+    val tempRootXblUri: android.net.Uri? = null,
+    val tempRootUefiUri: android.net.Uri? = null,
+    val tempRootVendorBootUri: android.net.Uri? = null,
+    /** True when CVE-2026-98260 has a built-in profile for the running kernel. */
+    val tempRootCve98260Builtin: Boolean = false,
+    /** True when CVE-2026-99491 has a built-in profile for the running kernel. */
+    val tempRootUhidrootBuiltin: Boolean = false,
+    /** True when a previously parsed profile for the running kernel is cached. */
+    val tempRootCve98260Cached: Boolean = false,
+    val tempRootGhostlockCached: Boolean = false,
+    val tempRootUhidrootCached: Boolean = false,
+    /** Exploit index with a persisted success record for the running kernel. */
+    val tempRootRecommendedIndex: Int = 0,
 ) {
     val kpmEnabled: Boolean get() = kpmPatchOption.enabled
+    val tempRootCachedProfile: Boolean
+        get() = when (tempRootExploitIndex) {
+            TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX -> tempRootUhidrootCached
+            TEMP_ROOT_EXPLOIT_CVE98260_INDEX -> tempRootCve98260Cached
+            TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX -> tempRootGhostlockCached
+            else -> false
+        }
+    val tempRootReady: Boolean
+        get() = when (tempRootExploitIndex) {
+            0 -> false
+            TEMP_ROOT_EXPLOIT_DIRTYFRAG_INDEX -> true
+            TEMP_ROOT_EXPLOIT_DIRTYWRAP_INDEX -> true
+            TEMP_ROOT_EXPLOIT_UHIDROOT_INDEX ->
+                tempRootBootUri != null || tempRootOtaUrl.isNotBlank() ||
+                    tempRootUhidrootBuiltin || tempRootUhidrootCached
+            TEMP_ROOT_EXPLOIT_CVE98260_INDEX ->
+                tempRootBootUri != null || tempRootOtaUrl.isNotBlank() ||
+                    tempRootCve98260Builtin || tempRootCve98260Cached
+            TEMP_ROOT_EXPLOIT_GHOSTLOCK_INDEX ->
+                tempRootBootUri != null || tempRootOtaUrl.isNotBlank() ||
+                    tempRootGhostlockCached
+            else -> false
+        }
     val canInstall: Boolean
         get() = if (installMethod == null) {
-            canPatchKpm && rootAvailable &&
-                (kpmEnabled || (kpmKernelModuleAvailable && kpmKernelModuleEnabled))
+            tempRootReady || (canPatchKpm && rootAvailable &&
+                (kpmEnabled || (kpmKernelModuleAvailable && kpmKernelModuleEnabled)))
         } else blockModulesValid
     val canSelectKpmBoot: Boolean
         get() = rootAvailable && kpmEnabled && !kpmKernelModuleEnabled &&
@@ -85,4 +132,15 @@ internal data class InstallScreenActions(
     val onSpoofVersionChange: (String) -> Unit,
     val onTestKpmKernelModule: () -> Unit = {},
     val onRemoveKpmKernelModule: () -> Unit = {},
+    val onTempRootClicked: () -> Unit = {},
+    val onTempRootExploitSelected: (Int) -> Unit = {},
+    val onTempRootOtaUrlChange: (String) -> Unit = {},
+    val onSelectTempRootBoot: () -> Unit = {},
+    val onClearTempRootBoot: () -> Unit = {},
+    val onSelectTempRootXbl: () -> Unit = {},
+    val onClearTempRootXbl: () -> Unit = {},
+    val onSelectTempRootUefi: () -> Unit = {},
+    val onClearTempRootUefi: () -> Unit = {},
+    val onSelectTempRootVendorBoot: () -> Unit = {},
+    val onClearTempRootVendorBoot: () -> Unit = {},
 )
