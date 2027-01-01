@@ -10,6 +10,7 @@ set -euo pipefail
 
 KMI="${1:?usage: $0 <kmi> <output.ko>}"
 OUT_KO="${2:?usage: $0 <kmi> <output.ko>}"
+OUT_KO="$(realpath -m -- "$OUT_KO")"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JOBS="${JOBS:-$(nproc)}"
 GKI_WORK_ROOT="${GKI_WORK_ROOT:-${RUNNER_TEMP:-/tmp}}"
