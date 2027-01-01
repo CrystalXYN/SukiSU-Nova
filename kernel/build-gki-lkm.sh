@@ -35,7 +35,7 @@ repo init --depth=1 \
   -u https://android.googlesource.com/kernel/manifest \
   -b "common-${KMI}" \
   --repo-url=https://gerrit.googlesource.com/git-repo
-repo sync -c --depth=1 --no-tags -j"$JOBS"
+repo sync -c --no-tags -j"$JOBS"
 
 COMMON="$WORK_DIR/src/common"
 test -f "$COMMON/Makefile"
