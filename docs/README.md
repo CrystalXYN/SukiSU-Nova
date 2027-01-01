@@ -64,6 +64,9 @@ Developed based on [KernelPatch](https://github.com/bmax121/KernelPatch), with f
 3. **Kernel compilation errors?**  
    Refer to [`guide/how-to-integrate.md`](guide/how-to-integrate.md), and make sure the kernel version meets the minimum requirement (4.14+).
 
+4. **After temporary root, `lsmod` shows `kernelsu` but the Manager says "not installed"?**  
+   `kernelsu.ko` embeds the expected Manager certificate fingerprint. If you uninstall the Manager and install a differently signed APK without updating/reloading `kernelsu.ko`, the Manager's signature check fails even though the module is loaded. Use the same signing key or a matching `kernelsu.ko`; for temporary root, reboot and run temporary root again from the new Manager.
+
 ## Contributing Translations
 
 To translate SukiSU Nova into your language, or improve existing translations, please use [Weblate](https://hosted.weblate.org/projects/sukisu-ultra/).
