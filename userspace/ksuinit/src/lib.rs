@@ -1,4 +1,5 @@
 pub mod blocklist;
+mod this_module;
 
 use anyhow::{Context, Result, bail};
 use goblin::elf::{Elf, section_header, sym::Sym};
@@ -421,6 +422,13 @@ where
 /// Load a symbol-bound module image, retrying once with the kernel's vermagic
 /// when the first attempt is rejected over a vermagic mismatch.
 fn init_module_buffer(mut buffer: Vec<u8>, params: &CStr) -> Result<()> {
+    // Match memrwctl's behavior: rebuild .gnu.linkonce.this_module from the
+    // running kernel's BTF before init_module().  Without this, loading a
+    // kernelsu.ko built with a different struct module layout corrupts fields
+    // such as target_list and panics in mod_sysfs_setup().
+    this_module::patch_this_module_layout(&mut buffer)
+        .context("Cannot adapt .gnu.linkonce.this_module to target kernel")?;
+
     let mut kmsg = match open_kmsg_at_end() {
         Ok(file) => Some(file),
         Err(error) => {
