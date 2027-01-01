@@ -75,7 +75,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang llvm lld flex bison bc libssl-dev libelf-dev \
+            build-essential clang llvm lld gcc-aarch64-linux-gnu \
+            flex bison bc libssl-dev libelf-dev libdw-dev \
             cpio rsync python3 python3-pyelftools git curl unzip
 
       - name: Build ${{ matrix.kmi }} kernelsu.ko (arm64)

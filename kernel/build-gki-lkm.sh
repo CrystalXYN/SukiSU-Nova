@@ -93,7 +93,7 @@ echo "[gki-lkm] toolchain: $(command -v clang) | $(clang --version | head -n 1) 
 
 KDIR="$WORK_DIR/kdir/$KMI"
 mkdir -p "$KDIR"
-MAKE=(make -C "$COMMON" "O=$KDIR" ARCH=arm64 LLVM=1)
+MAKE=(make -C "$COMMON" "O=$KDIR" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LLVM=1)
 "${MAKE[@]}" gki_defconfig
 "$COMMON/scripts/config" --file "$KDIR/.config" \
   -d LTO_CLANG -e LTO_NONE \
@@ -112,6 +112,7 @@ KERNEL_DIR="$REPO_ROOT/kernel"
 KSU_MAKE_ARGS=(
   "CONFIG_KSU=m"
   "CONFIG_KPM=y"
+  "KBUILD_MODPOST_WARN=1"
   "KSU_VERSION=${KSU_VERSION_CODE:-30997}"
   "KSU_RELEASE_VER=3.0.0"
   "RELEASE_COMMITS=0"
