@@ -36,7 +36,8 @@ repo init --depth=1 \
   -u https://android.googlesource.com/kernel/manifest \
   -b "common-${KMI}" \
   --repo-url=https://gerrit.googlesource.com/git-repo
-repo sync -c --no-tags -j"$JOBS"
+# 只同步内核源码，不拉 manifest 里的 prebuilt clang/其他工具链；clang 用系统 apt 安装的。
+repo sync -c --no-tags -j"$JOBS" common
 
 COMMON="$WORK_DIR/src/common"
 echo "[gki-lkm] GKI source synced to $WORK_DIR/src"
@@ -51,9 +52,12 @@ CLANG_ROOT="$WORK_DIR/src/prebuilts/clang/host/linux-x86"
 CLANG_BIN=""
 if [ -d "$CLANG_ROOT" ]; then
   CLANG_VERSION=""
-  if [ -f "$COMMON/build.config.constants" ]; then
-    CLANG_VERSION="$(sed -n 's/^CLANG_VERSION=//p' "$COMMON/build.config.constants" | head -n 1)"
-  fi
+  for cfg in "$COMMON/build.config.constants" "$COMMON/build.config.common"; do
+    if [ -f "$cfg" ]; then
+      CLANG_VERSION="$(sed -n 's/^CLANG_VERSION=//p' "$cfg" | head -n 1)"
+      [ -n "$CLANG_VERSION" ] && break
+    fi
+  done
   CLANG_DIR=""
   if [ -n "$CLANG_VERSION" ] && [ -x "$CLANG_ROOT/clang-${CLANG_VERSION}/bin/clang" ]; then
     CLANG_DIR="$CLANG_ROOT/clang-${CLANG_VERSION}"
